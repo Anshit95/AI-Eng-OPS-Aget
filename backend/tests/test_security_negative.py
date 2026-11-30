@@ -156,3 +156,69 @@ def test_prompt_injection_defense_in_logs_and_metadata():
     db.delete(injected_log)
     db.commit()
     db.close()
+
+def test_security_headers_and_role_scoped_endpoints():
+    """Verify HTTP security headers and strict RBAC on SecOps and Admin endpoints."""
+    res_health = client.get("/health")
+    assert res_health.status_code == 200
+    assert res_health.headers.get("X-Content-Type-Options") == "nosniff"
+    assert res_health.headers.get("X-Frame-Options") == "DENY"
+    assert "Content-Security-Policy" in res_health.headers
+
+    viewer_token = get_auth_token("ops.viewer@nexatech.internal")
+    eng_token = get_auth_token("lead.engineer@nexatech.internal")
+    sec_token = get_auth_token("sec.analyst@nexatech.internal")
+    admin_token = get_auth_token("admin@nexatech.internal")
+
+    # 1. Engineer CANNOT quarantine a workload (Requires Security Analyst or Admin) -> 403
+    res_eng_q = client.post(
+        "/api/v1/security/quarantine-workload",
+        headers={"Authorization": f"Bearer {eng_token}"},
+        json={"service_slug": "auth-service", "reason": "Test quarantine"}
+    )
+    assert res_eng_q.status_code == 403
+
+    # 2. Security Analyst CAN quarantine workload and fetch threat graph -> 200
+    res_sec_graph = client.get(
+        "/api/v1/security/threat-graph",
+        headers={"Authorization": f"Bearer {sec_token}"}
+    )
+    assert res_sec_graph.status_code == 200
+    assert "nodes" in res_sec_graph.json()
+
+    res_sec_q = client.post(
+        "/api/v1/security/quarantine-workload",
+        headers={"Authorization": f"Bearer {sec_token}"},
+        json={"service_slug": "auth-service", "reason": "CVE containment test"}
+    )
+    assert res_sec_q.status_code == 200
+    assert res_sec_q.json()["status"] == "QUARANTINED"
+
+    # 3. Security Analyst CANNOT activate Admin Emergency Freeze -> 403
+    res_sec_freeze = client.post(
+        "/api/v1/actions/emergency-freeze?freeze=true",
+        headers={"Authorization": f"Bearer {sec_token}"}
+    )
+    assert res_sec_freeze.status_code == 403
+
+    # 4. Admin CAN activate and lift Emergency Freeze, and verify audit hash chain -> 200
+    res_admin_freeze = client.post(
+        "/api/v1/actions/emergency-freeze?freeze=true&reason=Test+Freeze",
+        headers={"Authorization": f"Bearer {admin_token}"}
+    )
+    assert res_admin_freeze.status_code == 200
+    assert res_admin_freeze.json()["emergency_freeze_active"] is True
+
+    res_admin_unfreeze = client.post(
+        "/api/v1/actions/emergency-freeze?freeze=false",
+        headers={"Authorization": f"Bearer {admin_token}"}
+    )
+    assert res_admin_unfreeze.status_code == 200
+    assert res_admin_unfreeze.json()["emergency_freeze_active"] is False
+
+    res_audit = client.get(
+        "/api/v1/actions/audit-stream",
+        headers={"Authorization": f"Bearer {admin_token}"}
+    )
+    assert res_audit.status_code == 200
+    assert res_audit.json()["integrity_verified"] is True

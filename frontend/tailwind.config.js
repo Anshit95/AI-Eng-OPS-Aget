@@ -8,18 +8,44 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: {
-          50: '#eef2ff',
-          100: '#e0e7ff',
-          500: '#6366f1',
-          600: '#4f46e5',
-          700: '#4338ca',
-          900: '#312e81'
+        space: {
+          950: '#070b16',
+          900: '#0d152a',
+          850: '#121e3c',
+          800: '#17274f',
+          700: '#1e3368',
         },
-        slate: {
-          850: '#151f33',
-          900: '#0f172a',
-          950: '#090d16'
+        luminous: {
+          cyan: '#06b6d4',
+          teal: '#14b8a6',
+          indigo: '#6366f1',
+          violet: '#8b5cf6',
+          emerald: '#10b981',
+          amber: '#f59e0b',
+          rose: '#f43f5e',
+        }
+      },
+      boxShadow: {
+        'glow-cyan': '0 0 20px -3px rgba(6, 182, 212, 0.35)',
+        'glow-indigo': '0 0 20px -3px rgba(99, 102, 241, 0.35)',
+        'glow-violet': '0 0 25px -4px rgba(139, 92, 246, 0.40)',
+        'glow-emerald': '0 0 20px -3px rgba(16, 185, 129, 0.35)',
+        'glow-rose': '0 0 20px -3px rgba(244, 63, 94, 0.35)',
+        'glass-hover': '0 10px 30px -5px rgba(0, 0, 0, 0.5), 0 0 15px rgba(99, 102, 241, 0.25)',
+      },
+      animation: {
+        'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+        'float-slow': 'float 6s ease-in-out infinite',
+        'glow-cycle': 'glowCycle 8s ease-in-out infinite alternate',
+      },
+      keyframes: {
+        float: {
+          '0%, 100%': { transform: 'translateY(0px)' },
+          '50%': { transform: 'translateY(-6px)' },
+        },
+        glowCycle: {
+          '0%': { opacity: '0.4', transform: 'scale(1)' },
+          '100%': { opacity: '0.7', transform: 'scale(1.05)' },
         }
       }
     },

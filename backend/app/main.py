@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from backend.app.core.config import settings
 from backend.app.core.database import engine, Base, SessionLocal
+from backend.app.core.rate_limit import global_rate_limiter, auth_rate_limiter
 import backend.app.models  # ensure models are discovered
 from backend.app.rag.retriever import index_all_documents
 
@@ -68,6 +69,36 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Security Headers & Rate Limiting Middleware
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    path = request.url.path
+    # Rate limit API requests while letting static frontend assets pass through
+    if path.startswith("/api/"):
+        if path.startswith("/api/v1/auth/login"):
+            auth_rate_limiter.check_rate_limit(request, custom_limit=30)
+        else:
+            global_rate_limiter.check_rate_limit(request, custom_limit=300)
+
+    response = await call_next(request)
+
+    # Hardened HTTP Security Headers
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com data:; "
+        "img-src 'self' data: https:; "
+        "connect-src 'self' ws: wss:; "
+        "frame-ancestors 'none';"
+    )
+    return response
 
 # Global Safe Exception Handler
 @app.exception_handler(Exception)

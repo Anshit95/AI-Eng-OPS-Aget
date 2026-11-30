@@ -186,5 +186,40 @@ export const api = {
   runEvaluationSuite: () =>
     request<any>('/evaluation/run-suite', {
       method: 'POST'
+    }),
+
+  // Security Analyst Dedicated Operations
+  getThreatGraph: () => request<any>('/security/threat-graph'),
+  quarantineWorkload: (service_slug: string, reason: string, isolate_network: boolean = true) =>
+    request<any>('/security/quarantine-workload', {
+      method: 'POST',
+      body: JSON.stringify({ service_slug, reason, isolate_network })
+    }),
+  revokeIdentity: (principal: string, reason: string, terminate_active_sessions: boolean = true) =>
+    request<any>('/security/revoke-identity', {
+      method: 'POST',
+      body: JSON.stringify({ principal, reason, terminate_active_sessions })
+    }),
+  triageCVE: (cve_id: string, status: string, analyst_notes: string, is_exploitable?: boolean) =>
+    request<any>('/security/cve-triage', {
+      method: 'POST',
+      body: JSON.stringify({ cve_id, status, analyst_notes, is_exploitable })
+    }),
+
+  // Administrator Governance & Killswitches
+  toggleEmergencyFreeze: (freeze: boolean, reason?: string) =>
+    request<any>(`/actions/emergency-freeze?freeze=${freeze}&reason=${encodeURIComponent(reason || '')}`, {
+      method: 'POST'
+    }),
+  getFreezeStatus: () => request<any>('/actions/freeze-status'),
+  getAuditStream: (limit: number = 50) => request<any>(`/actions/audit-stream?limit=${limit}`),
+
+  // Engineer & SRE Operations
+  getCanaryTelemetry: (serviceSlug: string = 'order-processing') =>
+    request<any>(`/deployments/canary-telemetry?service_slug=${serviceSlug}`),
+  proposeRollback: (service_slug: string, target_version: string, reason: string) =>
+    request<any>('/deployments/propose-rollback', {
+      method: 'POST',
+      body: JSON.stringify({ service_slug, target_version, reason })
     })
 };

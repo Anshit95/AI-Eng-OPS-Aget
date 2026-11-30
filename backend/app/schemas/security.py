@@ -33,3 +33,19 @@ class IAMEventResponse(BaseModel):
     timestamp: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+class QuarantineWorkloadRequest(BaseModel):
+    service_slug: str
+    reason: str
+    isolate_network: bool = True
+
+class RevokeIdentityRequest(BaseModel):
+    principal: str
+    reason: str
+    terminate_active_sessions: bool = True
+
+class CVETriageRequest(BaseModel):
+    cve_id: str
+    status: str  # INVESTIGATING, TRIAGED, MITIGATED, FALSE_POSITIVE
+    analyst_notes: str
+    is_exploitable: Optional[bool] = None

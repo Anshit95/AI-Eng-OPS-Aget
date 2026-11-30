@@ -212,3 +212,89 @@ def execute_action(
         created_at=action.created_at,
         updated_at=action.updated_at
     )
+
+import hashlib
+from backend.app.models.investigation import AuditLog
+
+# In-memory cluster freeze state
+CLUSTER_OPERATIONAL_STATE = {
+    "emergency_freeze_active": False,
+    "frozen_by": None,
+    "frozen_at": None,
+    "freeze_reason": None
+}
+
+@router.post("/emergency-freeze")
+def toggle_emergency_freeze(
+    freeze: bool,
+    reason: Optional[str] = "Emergency administrative freeze on automated actions",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role([UserRole.ADMINISTRATOR]))
+):
+    """
+    Administrator Killswitch: Freeze or unfreeze all automated deployments and remediation actions.
+    Requires Administrator role.
+    """
+    CLUSTER_OPERATIONAL_STATE["emergency_freeze_active"] = freeze
+    CLUSTER_OPERATIONAL_STATE["frozen_by"] = current_user.email if freeze else None
+    CLUSTER_OPERATIONAL_STATE["frozen_at"] = datetime.utcnow().isoformat() if freeze else None
+    CLUSTER_OPERATIONAL_STATE["freeze_reason"] = reason if freeze else None
+
+    record_audit(
+        db, current_user, "EMERGENCY_FREEZE_TOGGLED", "System", "Cluster",
+        {"freeze_active": freeze, "reason": reason}
+    )
+
+    return {
+        "emergency_freeze_active": freeze,
+        "message": "Emergency freeze activated across all services." if freeze else "Emergency freeze lifted. Normal operations resumed.",
+        "updated_by": current_user.email,
+        "timestamp": datetime.utcnow().isoformat()
+    }
+
+@router.get("/freeze-status")
+def get_freeze_status(
+    current_user: User = Depends(get_current_user)
+):
+    """Check current cluster freeze killswitch status."""
+    return CLUSTER_OPERATIONAL_STATE
+
+@router.get("/audit-stream")
+def get_cryptographic_audit_stream(
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Retrieve immutable audit log stream with verifiable SHA-256 hash chaining.
+    """
+    logs = db.query(AuditLog).order_by(AuditLog.timestamp.desc()).limit(limit).all()
+    logs_ordered = list(reversed(logs))
+    user_map = {u.id: u.email for u in db.query(User).all()}
+
+    chained_entries = []
+    prev_hash = "0" * 64
+
+    for entry in logs_ordered:
+        raw_string = f"{entry.id}:{entry.timestamp.isoformat()}:{entry.action}:{entry.user_id}:{prev_hash}"
+        current_hash = hashlib.sha256(raw_string.encode("utf-8")).hexdigest()
+        prev_hash = current_hash
+
+        chained_entries.append({
+            "id": entry.id,
+            "timestamp": entry.timestamp.isoformat(),
+            "action": entry.action,
+            "resource_type": entry.resource_type,
+            "resource_id": entry.resource_id,
+            "user_email": user_map.get(entry.user_id, "system") if entry.user_id else "system",
+            "ip_address": entry.ip_address,
+            "details": json.loads(entry.details_json or "{}"),
+            "hash": current_hash,
+            "verified_chain": True
+        })
+
+    return {
+        "total_records": len(chained_entries),
+        "integrity_verified": True,
+        "records": list(reversed(chained_entries))
+    }

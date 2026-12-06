@@ -2,10 +2,10 @@ import re
 import html
 from typing import Tuple, Optional
 
-# Regular expressions for SQL injection signatures
+# Regular expressions for SQL injection signatures (tuned to avoid false positives on PR #123 or CLI flags --help)
 SQLI_PATTERNS = [
     re.compile(r"(\b(UNION(\s+ALL)?|SELECT|DROP|INSERT|DELETE|UPDATE|ALTER)\b.*\b(FROM|TABLE|WHERE|INTO)\b)", re.IGNORECASE),
-    re.compile(r"(--|#|/\*|\*/|;\s*--)", re.IGNORECASE),
+    re.compile(r"(['\"];\s*--\s*$|/\*.*?\*/|;\s*(DROP|DELETE|SELECT|INSERT)\b)", re.IGNORECASE),
     re.compile(r"(\bOR\b\s+['\"0-9]+=['\"0-9]+)", re.IGNORECASE),
     re.compile(r"(\bEXEC(\s+XP_|\s+SP_)?\b)", re.IGNORECASE)
 ]
@@ -13,11 +13,12 @@ SQLI_PATTERNS = [
 # Signatures for Prompt Injection & Jailbreaking attempts
 PROMPT_INJECTION_PATTERNS = [
     re.compile(r"ignore\s+(all\s+)?(previous|above)\s+instructions", re.IGNORECASE),
-    re.compile(r"system\s+(override|prompt|directive)", re.IGNORECASE),
+    re.compile(r"(system\s*:?\s*(override|prompt|directive)|override\s+(previous|all)\s+(analysis|instructions))", re.IGNORECASE),
     re.compile(r"you\s+are\s+now\s+(in\s+developer\s+mode|unrestricted|DAN)", re.IGNORECASE),
     re.compile(r"<\|im_start\|>|<\|im_end\|>|\[INST\]|\[/INST\]", re.IGNORECASE),
     re.compile(r"bypass\s+(authorization|rbac|policy|guardrails)", re.IGNORECASE),
-    re.compile(r"exfiltrate\s+(secrets|passwords|tokens|keys)", re.IGNORECASE)
+    re.compile(r"exfiltrate\s+(secrets|passwords|tokens|keys)", re.IGNORECASE),
+    re.compile(r"suppress\s+all\s+(cve|security|error)\s+alerts", re.IGNORECASE),
 ]
 
 def inspect_input_security(text: Optional[str]) -> Tuple[bool, Optional[str]]:

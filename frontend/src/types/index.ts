@@ -57,15 +57,36 @@ export interface Investigation {
   service_name?: string;
   status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
   summary?: string;
+  impact_statement?: string;
+  execution_mode?: 'LIVE_GENAI' | 'DETERMINISTIC_FALLBACK';
+  abstained?: boolean;
+  abstention_reason?: string;
+  needs_human_review?: boolean;
+  unsupported_claim_rate?: number;
+  cost_usd?: number;
+  latency_ms?: number;
+  redaction_summary?: Record<string, number>;
+  injection_flags?: Array<{ source: string; reason: string }>;
+  agent_traces?: Array<{ agent: string; conclusion: string }>;
+  critic_verdict?: {
+    agrees_with_top_hypothesis: boolean;
+    counter_evidence_ids: string[];
+    critique_summary: string;
+    alternative_hypothesis?: string | null;
+  };
   root_cause_hypotheses: Array<{
     rank: number;
     title: string;
     description: string;
-    confidence: number;
+    confidence?: number;
+    evidence_ids?: string[];
     supporting_evidence?: string[];
     falsification_test?: string;
+    verified?: boolean;
+    verification_notes?: string;
   }>;
   evidence_citations: Array<{
+    evidence_id?: string;
     source_type: string;
     reference: string;
     finding: string;
@@ -75,14 +96,19 @@ export interface Investigation {
     target_resource: string;
     parameters: Record<string, any>;
     rationale: string;
+    evidence_ids?: string[];
+    blast_radius?: string[];
+    risk_level?: string;
     requires_approval: boolean;
     urgency: string;
+    verified?: boolean;
   }>;
   confidence_score: number;
   token_usage?: {
     prompt_tokens: number;
     completion_tokens: number;
     total_tokens: number;
+    cost_usd?: number;
     model: string;
   };
   created_at: string;

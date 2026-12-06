@@ -9,19 +9,25 @@ from backend.app.models.incident import Incident, IncidentTimeline, IncidentSeve
 from backend.app.models.security import SecurityFinding, IAMEvent, FindingSeverity, FindingStatus
 from backend.app.models.knowledge import Document, DocumentChunk, DocumentCategory
 from backend.app.models.investigation import (
-    Investigation, InvestigationStatus, ActionRequest, ActionType, ActionStatus, AuditLog
+    Investigation, InvestigationStatus, ActionRequest, ActionType, ActionStatus, AuditLog,
+    AgentTraceSpan, IncidentMemory, Postmortem, AlertGroup, HumanFeedback,
 )
+from backend.app.models.service import ServiceDependency  # noqa: F401 – new in phase 6
 from backend.app.models.evaluation import EvaluationRun
+from backend.app.models.assistant import AssistantConversation, AssistantMessage
 
 __all__ = [
     "Base",
     "User", "Team", "UserRole",
     "Service", "ServiceTier", "ServiceStatus", "Repository", "Commit", "PullRequest",
     "Deployment", "DeploymentEnvironment", "DeploymentStatus",
+    "ServiceDependency",
     "MetricObservation", "LogEntry",
     "Incident", "IncidentTimeline", "IncidentSeverity", "IncidentStatus",
     "SecurityFinding", "IAMEvent", "FindingSeverity", "FindingStatus",
     "Document", "DocumentChunk", "DocumentCategory",
     "Investigation", "InvestigationStatus", "ActionRequest", "ActionType", "ActionStatus", "AuditLog",
-    "EvaluationRun"
+    "AgentTraceSpan", "IncidentMemory", "Postmortem", "AlertGroup", "HumanFeedback",
+    "EvaluationRun",
+    "AssistantConversation", "AssistantMessage",
 ]

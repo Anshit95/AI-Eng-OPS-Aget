@@ -30,5 +30,5 @@ COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
 
 EXPOSE 8000
 
-# Seed database on start if not initialized, then launch uvicorn
-CMD ["uvicorn", "backend.app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Seed database & train ML models on first boot if empty, then launch uvicorn
+CMD ["sh", "-c", "python -c \"from backend.app.core.database import Base, engine, SessionLocal, ensure_schema_columns; import backend.app.models; from backend.app.models.user import User; Base.metadata.create_all(engine); ensure_schema_columns(); db=SessionLocal(); n=db.query(User).count(); db.close(); import sys; sys.exit(0 if n>0 else 1)\" || python -m backend.app.simulator.seed --seed 42; [ -f backend/data/models/deployment_risk.joblib ] || python -m backend.app.ml.pipeline; exec uvicorn backend.app.main:app --host 0.0.0.0 --port 8000"]

@@ -96,6 +96,30 @@ export const api = {
       body: JSON.stringify({ incident_id: incidentId })
     }),
   getAgentStatus: () => request<any>('/agent/status'),
+  getAgentHealth: () => request<any>('/agent/health'),
+  getAgentMemory: () => request<any>('/agent/memory'),
+  askOpsAssistant: (question: string, service_slug?: string) =>
+    request<any>('/agent/assistant', {
+      method: 'POST',
+      body: JSON.stringify({ question, service_slug })
+    }),
+  generatePostmortem: (incidentId: number) =>
+    request<any>(`/agent/postmortem/${incidentId}`, { method: 'POST' }),
+  editPostmortem: (postmortemId: number, markdown_content: string, notes?: string) =>
+    request<any>(`/agent/postmortems/${postmortemId}/edit`, {
+      method: 'POST',
+      body: JSON.stringify({ markdown_content, notes })
+    }),
+  submitFeedback: (payload: { investigation_id?: number; action_id?: number; is_correct_root_cause?: boolean; corrected_root_cause?: string; notes?: string }) =>
+    request<any>('/agent/feedback', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
+  dedupeAlerts: (alerts: any[]) =>
+    request<any>('/agent/alerts/dedupe', {
+      method: 'POST',
+      body: JSON.stringify({ alerts })
+    }),
 
   // Actions & Approvals
   getActions: (statusFilter?: string) => {
@@ -103,7 +127,9 @@ export const api = {
     if (statusFilter) params.append('status_filter', statusFilter);
     return request<any[]>(`/actions/?${params.toString()}`);
   },
-  proposeAction: (data: { action_type: string; target_resource: string; parameters: any; incident_id?: number }) =>
+  dryRunAction: (actionId: number) =>
+    request<any>(`/actions/${actionId}/dry-run`, { method: 'POST' }),
+  proposeAction: (data: { action_type: string; target_resource: string; parameters: any; incident_id?: number; investigation_id?: number }) =>
     request<any>('/actions/', {
       method: 'POST',
       body: JSON.stringify(data)
@@ -221,5 +247,80 @@ export const api = {
     request<any>('/deployments/propose-rollback', {
       method: 'POST',
       body: JSON.stringify({ service_slug, target_version, reason })
-    })
+    }),
+
+  // Drishti AI Incident Copilot
+  getDrishtiStatus: () => request<any>('/assistant/status'),
+  getDrishtiConversations: () => request<any[]>('/assistant/conversations'),
+  sendDrishtiFeedback: (message_id: number, rating: 1 | -1, notes?: string) =>
+    request<any>('/assistant/feedback', {
+      method: 'POST',
+      body: JSON.stringify({ message_id, rating, notes })
+    }),
+  streamDrishtiChat: async (
+    payload: {
+      question: string;
+      conversation_id?: number | null;
+      context_service_slug?: string | null;
+      context_incident_id?: number | null;
+    },
+    handlers: {
+      onMeta?: (meta: any) => void;
+      onTool?: (tool: any) => void;
+      onToken?: (text: string) => void;
+      onVerified?: (finalPayload: any) => void;
+      onError?: (err: string) => void;
+    }
+  ) => {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/assistant/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ ...payload, stream: true }),
+    });
+
+    if (res.status === 401) {
+      clearAuth();
+      window.location.href = '/login';
+      return;
+    }
+    if (!res.ok || !res.body) {
+      const errBody = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(errBody.detail || `Drishti stream failed (${res.status})`);
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const events = buffer.split('\n\n');
+      buffer = events.pop() || '';
+      for (const rawEvt of events) {
+        let evtName = 'message';
+        let dataLine = '';
+        for (const line of rawEvt.split('\n')) {
+          if (line.startsWith('event:')) evtName = line.slice(6).trim();
+          if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+        }
+        if (!dataLine) continue;
+        try {
+          const parsed = JSON.parse(dataLine);
+          if (evtName === 'meta') handlers.onMeta?.(parsed);
+          else if (evtName === 'tool') handlers.onTool?.(parsed);
+          else if (evtName === 'token') handlers.onToken?.(parsed.text || '');
+          else if (evtName === 'verified') handlers.onVerified?.(parsed);
+        } catch {
+          // ignore malformed SSE chunk
+        }
+      }
+    }
+  },
 };

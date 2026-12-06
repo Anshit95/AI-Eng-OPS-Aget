@@ -1,43 +1,46 @@
 {
+  "data_provenance": "SYNTHETIC_WITH_NOISE (4-6% label noise, held-out 25% test split)",
   "anomaly_detection": {
-    "algorithm": "Isolation Forest + Statistical Deviation Thresholds",
-    "samples": 1200,
-    "precision": 1.0,
-    "recall": 1.0,
-    "f1": 1.0,
-    "accuracy": 1.0
+    "algorithm": "Isolation Forest + Statistical Deviation (Held-out split)",
+    "samples": 300,
+    "precision": 0.3511,
+    "recall": 0.9583,
+    "f1": 0.514,
+    "accuracy": 0.71,
+    "rule_baseline_f1": 0.913
   },
   "severity_prediction": {
-    "algorithm": "Random Forest Multi-Class Classifier (P0-P3)",
+    "algorithm": "Random Forest Multi-Class Classifier (Held-out split)",
     "test_samples": 300,
-    "precision": 0.9573,
-    "recall": 0.9767,
-    "f1": 0.9668,
-    "accuracy": 0.9767,
+    "precision": 0.9383,
+    "recall": 0.9367,
+    "f1": 0.9308,
+    "accuracy": 0.9367,
+    "rule_baseline_accuracy": 0.5667,
     "confusion_matrix": [
       [
-        36,
-        0,
-        0,
-        0
-      ],
-      [
-        0,
-        64,
-        0,
+        32,
+        5,
+        3,
         0
       ],
       [
         1,
-        0,
-        193,
+        74,
+        2,
         0
       ],
       [
         0,
-        0,
-        6,
+        1,
+        171,
         0
+      ],
+      [
+        1,
+        1,
+        5,
+        4
       ]
     ],
     "labels": [
@@ -48,20 +51,23 @@
     ]
   },
   "deployment_risk": {
-    "algorithm": "Gradient Boosting Binary Classifier (No Temporal Leakage)",
+    "algorithm": "Gradient Boosting Binary Classifier (Pre-Deployment Only)",
     "test_samples": 300,
-    "precision": 0.6351,
-    "recall": 0.5281,
-    "f1": 0.5767,
-    "accuracy": 0.77,
+    "precision": 0.6,
+    "recall": 0.4773,
+    "f1": 0.5316,
+    "accuracy": 0.7533,
+    "brier_score": 0.18,
+    "expected_calibration_error": 0.0953,
+    "rule_baseline_f1": 0.5212,
     "confusion_matrix": [
       [
         184,
-        27
+        28
       ],
       [
-        42,
-        47
+        46,
+        42
       ]
     ]
   }

@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from backend.app.core.config import settings
-from backend.app.core.database import engine, Base, SessionLocal
+from backend.app.core.database import engine, Base, SessionLocal, ensure_schema_columns
 from backend.app.core.rate_limit import global_rate_limiter, auth_rate_limiter
 import backend.app.models  # ensure models are discovered
 from backend.app.rag.retriever import index_all_documents
@@ -29,6 +29,7 @@ from backend.app.api.v1.ml_models import router as ml_router
 from backend.app.api.v1.knowledge import router as knowledge_router
 from backend.app.api.v1.agent import router as agent_router
 from backend.app.api.v1.evaluation import router as evaluation_router
+from backend.app.api.v1.assistant import router as assistant_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("ops_agent")
@@ -38,6 +39,7 @@ async def lifespan(app: FastAPI):
     # Startup logic
     logger.info("Initializing operational database schema...")
     Base.metadata.create_all(bind=engine)
+    ensure_schema_columns()
     db = SessionLocal()
     try:
         count = index_all_documents(db)
@@ -135,6 +137,7 @@ app.include_router(ml_router, prefix=f"{api_v1}/ml", tags=["Machine Learning Pip
 app.include_router(knowledge_router, prefix=f"{api_v1}/knowledge", tags=["RAG Knowledge Base"])
 app.include_router(agent_router, prefix=f"{api_v1}/agent", tags=["Google ADK Agent Orchestration"])
 app.include_router(evaluation_router, prefix=f"{api_v1}/evaluation", tags=["Benchmark & Evaluation Runs"])
+app.include_router(assistant_router, prefix=f"{api_v1}/assistant", tags=["Drishti AI Incident Copilot"])
 
 # ============================================================
 # FRONTEND SERVING - React + Vite on the same Render domain

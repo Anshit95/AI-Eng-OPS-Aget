@@ -35,6 +35,14 @@ jobs:
         run: |
           python -m pytest backend/tests/ -v
 
+      - name: Run Evaluation Harness (Deterministic Baseline)
+        run: |
+          python -m eval.runner
+
+      - name: Run Drishti Assistant Evaluation (32 Scenarios)
+        run: |
+          python -m eval.assistant_runner
+
   frontend-build:
     runs-on: ubuntu-latest
     steps:

@@ -12,6 +12,7 @@ export const ApprovalQueue: React.FC = () => {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [freezeStatus, setFreezeStatus] = useState<any>({ emergency_freeze_active: false });
   const [freezeReason, setFreezeReason] = useState<string>('Emergency cluster-wide deployment freeze');
+  const [dryRunPreviews, setDryRunPreviews] = useState<Record<number, any>>({});
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const user = getCurrentUser();
@@ -78,6 +79,15 @@ export const ApprovalQueue: React.FC = () => {
       loadData();
     } catch (e: any) {
       alert("Execution error: " + e.message);
+    }
+  };
+
+  const handleDryRun = async (id: number) => {
+    try {
+      const preview = await api.dryRunAction(id);
+      setDryRunPreviews(prev => ({ ...prev, [id]: preview }));
+    } catch (e: any) {
+      alert("Dry-run preview failed: " + e.message);
     }
   };
 
@@ -244,8 +254,26 @@ export const ApprovalQueue: React.FC = () => {
               </div>
             )}
 
+            {/* Dry-Run Blast Radius Preview */}
+            {dryRunPreviews[act.id] && (
+              <div className="p-3.5 rounded-xl bg-indigo-950/30 border border-indigo-500/30 text-xs font-mono space-y-1">
+                <div className="text-indigo-300 font-bold">Dry-Run Blast Radius &amp; Reversibility Preview</div>
+                <div className="text-slate-300">
+                  Reversible: <span className="text-emerald-400">{String(dryRunPreviews[act.id].reversible)}</span> •
+                  Idempotent: <span className="text-emerald-400">{String(dryRunPreviews[act.id].idempotent)}</span> •
+                  Downstream Impact: <span className="text-amber-300">{(dryRunPreviews[act.id].blast_radius_downstream_services || []).join(', ') || 'None detected'}</span>
+                </div>
+              </div>
+            )}
+
             {/* Action Controls */}
             <div className="flex items-center justify-end gap-3 pt-1">
+              <button
+                onClick={() => handleDryRun(act.id)}
+                className="flex items-center gap-1.5 px-3 py-2 bg-space-850 hover:bg-space-800 text-cyan-300 rounded-xl text-xs font-mono transition border border-cyan-500/30"
+              >
+                Dry-Run Preview
+              </button>
               {act.status === 'PENDING_APPROVAL' && (
                 <>
                   {isAdmin ? (

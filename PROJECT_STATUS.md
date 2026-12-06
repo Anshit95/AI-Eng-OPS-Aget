@@ -1,14 +1,14 @@
 # AI Engineering Operations Agent - Project Status
 
 ## Executive Status Summary
-- **Project Directory**: `C:\Users\Hp\.gemini\antigravity\scratch\ai-eng-ops-agent`
-- **Current Milestone**: All Milestones M1 through M10 COMPLETED & VERIFIED
-- **Test Suite Result**: 11/11 automated tests passed (100% pass rate, 0 warnings)
+- **Project Directory**: `.` (Repository Root)
+- **Current Milestone**: Phases 1–17 Verified & Honest Baseline Benchmarked
+- **Test Suite Result**: 33/33 backend pytest cases passing
 - **Frontend Build**: Production Vite bundle built cleanly (`dist/` generated)
-- **Database Migrations**: Alembic initialized and applied to `head` (`9b70799e4c4a_initial_schema`)
-- **ML Evaluation**: Isolation Forest Anomaly (F1 1.00), Random Forest Severity (Acc 97.7%), Gradient Boosting Risk (Acc 77.0%)
-- **RAG Retrieval Benchmark**: 4/4 ground truth queries passed with 100% retrieval accuracy
-- **Agent Workflow**: End-to-end investigation with 7-step typed tool trace, evidence correlation, controlled rollback proposal, administrator approval, and verified outcome execution.
+- **Database Migrations**: SQLite / PostgreSQL (pgvector) + online `ensure_schema_columns()`
+- **ML Evaluation (Synthetic Held-Out w/ Label Noise)**: Isolation Forest Anomaly (F1 0.514 vs Rule Baseline 0.913), Random Forest Severity (Acc 0.937 vs Rule 0.567), Gradient Boosting Risk (F1 0.532, Brier 0.180, ECE 0.095)
+- **RAG Retrieval Benchmark**: 4/4 labelled queries passed (100% Recall@3, 1.000 MRR)
+- **Agent Workflow**: Multi-agent supervisor (Triage, Investigator, Security, Planner, Critic) + Deterministic Evidence Verifier + Controlled Remediation w/ Dry-Run & Honest Verification.
 
 ---
 
@@ -32,7 +32,7 @@
 ## Verified Commands Log
 ```powershell
 # 1. Database seed & reset
-$env:PYTHONPATH="C:\Users\Hp\.gemini\antigravity\scratch\ai-eng-ops-agent"
+$env:PYTHONPATH=(Get-Location).Path
 python -m backend.app.simulator.seed --reset --seed 42
 
 # 2. Database migrations

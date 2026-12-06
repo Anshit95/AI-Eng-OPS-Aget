@@ -40,9 +40,15 @@ frontend/dist/
 .npm
 npm-debug.log*
 
-# Database & SQLite files (safe local dev artifacts)
+# Database & SQLite files (never commit DB data)
+*.db
 *.db-shm
 *.db-wal
+
+# ML model artefacts (re-generate with `python -m backend.app.ml.pipeline`)
+*.joblib
+*.pkl
+backend/app/ml/models/
 
 # OS files
 .DS_Store

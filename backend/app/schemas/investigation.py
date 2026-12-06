@@ -14,6 +14,17 @@ class InvestigationResponse(BaseModel):
     recommendations: List[Dict[str, Any]] = []
     confidence_score: float
     token_usage: Optional[Dict[str, Any]] = None
+    execution_mode: str = "DETERMINISTIC_FALLBACK"
+    abstained: bool = False
+    abstention_reason: Optional[str] = None
+    impact_statement: Optional[str] = None
+    critic_verdict: Optional[Dict[str, Any]] = None
+    agent_traces: List[Dict[str, Any]] = []
+    unsupported_claim_rate: float = 0.0
+    needs_human_review: bool = False
+    redaction_summary: Dict[str, int] = {}
+    cost_usd: float = 0.0
+    latency_ms: int = 0
     created_at: datetime
     updated_at: datetime
 

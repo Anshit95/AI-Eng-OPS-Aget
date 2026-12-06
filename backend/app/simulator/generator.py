@@ -7,7 +7,7 @@ from backend.app.core.security import hash_password
 from backend.app.models.user import User, Team, UserRole
 from backend.app.models.service import (
     Service, ServiceTier, ServiceStatus, Repository, Commit, PullRequest,
-    Deployment, DeploymentEnvironment, DeploymentStatus
+    Deployment, DeploymentEnvironment, DeploymentStatus, ServiceDependency
 )
 from backend.app.models.observability import MetricObservation, LogEntry
 from backend.app.models.incident import Incident, IncidentTimeline, IncidentSeverity, IncidentStatus
@@ -34,6 +34,7 @@ class NexaTechSimulator:
         teams = self._generate_teams(db)
         users = self._generate_users(db, teams)
         services = self._generate_services(db, teams)
+        self._generate_dependencies(db, services)
         repos, commits, prs = self._generate_code_artifacts(db, services)
         deployments = self._generate_deployments(db, services, prs, commits)
         self._generate_observability(db, services)
@@ -94,6 +95,29 @@ class NexaTechSimulator:
             ("notification-service", "notification-service", "Email, SMS, and webhook delivery", ServiceTier.TIER_3, ServiceStatus.HEALTHY, "Core Platform", "Python", "FastAPI", "v1.4.5"),
             ("catalog-service", "catalog-service", "Product catalog and inventory caching", ServiceTier.TIER_2, ServiceStatus.HEALTHY, "Order & Fulfillment", "Python", "FastAPI", "v2.1.0")
         ]
+        fault_states = {
+            "payments-service": json.dumps({
+                "fault_type": "bad_deploy",
+                "error_rate": 18.5,
+                "latency_p99": 3800.0,
+                "db_latency": 1100.0,
+                "stable_version": "v2.4.1",
+                "resolved": False,
+            }),
+            "order-processing": json.dumps({
+                "fault_type": "bad_deploy",
+                "error_rate": 5.2,
+                "latency_p99": 1200.0,
+                "memory_usage": 92.0,
+                "stable_version": "v3.0.4",
+                "resolved": False,
+            }),
+            "auth-service": json.dumps({
+                "fault_type": "cve",
+                "error_rate": 0.4,
+                "resolved": False,
+            }),
+        }
         services = {}
         for name, slug, desc, tier, status, team_name, lang, framework, version in service_defs:
             srv = db.query(Service).filter(Service.slug == slug).first()
@@ -108,12 +132,41 @@ class NexaTechSimulator:
                     repo_url=f"https://github.com/nexatech/{slug}",
                     language=lang,
                     framework=framework,
-                    active_version=version
+                    active_version=version,
+                    fault_state_json=fault_states.get(slug),
                 )
                 db.add(srv)
                 db.flush()
+            elif slug in fault_states and not srv.fault_state_json:
+                srv.fault_state_json = fault_states[slug]
+                db.flush()
             services[slug] = srv
         return services
+
+    def _generate_dependencies(self, db: Session, services: dict):
+        edges = [
+            ("auth-service", "payments-service", "AUTH", "HIGH"),
+            ("payments-service", "order-processing", "SYNC_RPC", "HIGH"),
+            ("order-processing", "notification-service", "ASYNC_QUEUE", "MEDIUM"),
+            ("catalog-service", "order-processing", "SYNC_RPC", "MEDIUM"),
+        ]
+        for up_slug, down_slug, dep_type, crit in edges:
+            up_svc = services.get(up_slug)
+            down_svc = services.get(down_slug)
+            if not up_svc or not down_svc:
+                continue
+            exists = db.query(ServiceDependency).filter(
+                ServiceDependency.upstream_service_id == up_svc.id,
+                ServiceDependency.downstream_service_id == down_svc.id,
+            ).first()
+            if not exists:
+                db.add(ServiceDependency(
+                    upstream_service_id=up_svc.id,
+                    downstream_service_id=down_svc.id,
+                    dependency_type=dep_type,
+                    criticality=crit,
+                ))
+        db.flush()
 
     def _generate_code_artifacts(self, db: Session, services: dict):
         repos = {}

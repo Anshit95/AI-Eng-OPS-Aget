@@ -23,9 +23,15 @@ export default {
           emerald: '#10b981',
           amber: '#f59e0b',
           rose: '#f43f5e',
+        },
+        drishti: {
+          indigo: '#1e1b4b',
+          teal: '#0f766e',
+          accent: '#5eead4',
         }
       },
       boxShadow: {
+        'glow-drishti': '0 0 24px -2px rgba(94, 234, 212, 0.35), 0 0 12px rgba(30, 27, 75, 0.6)',
         'glow-cyan': '0 0 20px -3px rgba(6, 182, 212, 0.35)',
         'glow-indigo': '0 0 20px -3px rgba(99, 102, 241, 0.35)',
         'glow-violet': '0 0 25px -4px rgba(139, 92, 246, 0.40)',

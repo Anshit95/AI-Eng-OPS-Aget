@@ -26,10 +26,25 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
     
-    # Gemini AI & Google ADK
+    # Gemini AI & Model Routing
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    GEMINI_FAST_MODEL: str = os.getenv("GEMINI_FAST_MODEL", "gemini-2.5-flash")
+    GEMINI_STRONG_MODEL: str = os.getenv("GEMINI_STRONG_MODEL", "gemini-2.5-pro")
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "text-embedding-004")
+
+    # Agent Budgets
+    AGENT_MAX_STEPS: int = int(os.getenv("AGENT_MAX_STEPS", "10"))
+    AGENT_MAX_TOKENS: int = int(os.getenv("AGENT_MAX_TOKENS", "32000"))
+    AGENT_MAX_COST_USD: float = float(os.getenv("AGENT_MAX_COST_USD", "0.25"))
+
+    # External Integrations (Optional - Simulator used when unset)
+    PROMETHEUS_URL: str = os.getenv("PROMETHEUS_URL", "")
+    SLACK_WEBHOOK_URL: str = os.getenv("SLACK_WEBHOOK_URL", "")
+    SLACK_SIGNING_SECRET: str = os.getenv("SLACK_SIGNING_SECRET", "nexatech-slack-signing-dev-secret")
+    REAL_REMEDIATION_BACKEND: str = os.getenv("REAL_REMEDIATION_BACKEND", "simulator")  # simulator | github_actions | kubectl
+    GITHUB_TOKEN: str = os.getenv("GITHUB_TOKEN", "")
+    GITHUB_REPO: str = os.getenv("GITHUB_REPO", "")
     
     # CORS
     BACKEND_CORS_ORIGINS: List[str] = [

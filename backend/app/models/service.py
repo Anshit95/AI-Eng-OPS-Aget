@@ -38,6 +38,7 @@ class Service(Base):
     language = Column(String(50), default="Python")
     framework = Column(String(50), default="FastAPI")
     active_version = Column(String(50), default="v1.0.0")
+    fault_state_json = Column(Text, nullable=True)  # Hidden simulator fault state for honest verification
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
@@ -118,3 +119,13 @@ class Deployment(Base):
 
     service = relationship("Service", back_populates="deployments")
     pull_request = relationship("PullRequest", back_populates="deployments")
+
+class ServiceDependency(Base):
+    __tablename__ = "service_dependencies"
+
+    id = Column(Integer, primary_key=True, index=True)
+    upstream_service_id = Column(Integer, ForeignKey("services.id"), nullable=False, index=True)
+    downstream_service_id = Column(Integer, ForeignKey("services.id"), nullable=False, index=True)
+    dependency_type = Column(String(50), default="SYNC_RPC")  # SYNC_RPC, ASYNC_QUEUE, AUTH, DATABASE
+    criticality = Column(String(20), default="HIGH")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)

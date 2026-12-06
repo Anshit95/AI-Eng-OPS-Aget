@@ -18,6 +18,7 @@ import { Reports } from './pages/Reports';
 import { ModelEvaluation } from './pages/ModelEvaluation';
 import { KnowledgeBase } from './pages/KnowledgeBase';
 import { UserManagement } from './pages/UserManagement';
+import { AskDrishti } from './pages/AskDrishti';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -42,6 +43,7 @@ export const App: React.FC = () => {
         <Route path="/incidents" element={<ProtectedRoute><Incidents /></ProtectedRoute>} />
         <Route path="/incidents/:id" element={<ProtectedRoute><IncidentDetail /></ProtectedRoute>} />
         <Route path="/investigation" element={<ProtectedRoute><InvestigationWorkspace /></ProtectedRoute>} />
+        <Route path="/drishti" element={<ProtectedRoute><AskDrishti /></ProtectedRoute>} />
         <Route path="/security" element={<ProtectedRoute><SecurityIntelligence /></ProtectedRoute>} />
         <Route path="/deployments" element={<ProtectedRoute><DeploymentRisk /></ProtectedRoute>} />
         <Route path="/agent-activity" element={<ProtectedRoute><AgentActivity /></ProtectedRoute>} />

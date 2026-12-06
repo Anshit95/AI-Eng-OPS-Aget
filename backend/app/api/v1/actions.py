@@ -4,12 +4,22 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from backend.app.core.config import settings
 from backend.app.core.database import get_db
 from backend.app.models.investigation import ActionRequest, ActionType, ActionStatus
 from backend.app.models.user import User, UserRole
 from backend.app.schemas.investigation import ActionResponse, ActionRequestCreate, ActionApprovalRequest
 from backend.app.api.deps import get_current_user, require_role, record_audit
-from backend.app.simulator.adapters import NexaRemediationAdapter
+from backend.app.simulator.adapters import (
+    NexaRemediationAdapter,
+    GitHubActionsRemediationAdapter,
+    RemediationAdapter,
+)
+
+def _get_remediation_adapter(db: Session) -> RemediationAdapter:
+    if settings.REAL_REMEDIATION_BACKEND == "github_actions":
+        return GitHubActionsRemediationAdapter()
+    return NexaRemediationAdapter(db)
 
 router = APIRouter()
 
@@ -153,7 +163,7 @@ def execute_action(
     action.status = ActionStatus.EXECUTING
     db.commit()
 
-    adapter = NexaRemediationAdapter(db)
+    adapter = _get_remediation_adapter(db)
     params = json.loads(action.parameters_json or "{}")
     success = False
     exec_res = {}
@@ -215,6 +225,44 @@ def execute_action(
 
 import hashlib
 from backend.app.models.investigation import AuditLog
+from backend.app.integrations.slack import verify_approval_signature, send_slack_approval_notification
+
+@router.post("/{action_id}/dry-run")
+def dry_run_action(
+    action_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Phase 11: Preview blast radius, reversibility, and pre-flight checks before approval."""
+    action = db.query(ActionRequest).filter(ActionRequest.id == action_id).first()
+    if not action:
+        raise HTTPException(status_code=404, detail="Action request not found")
+    adapter = _get_remediation_adapter(db)
+    params = json.loads(action.parameters_json or "{}")
+    return adapter.dry_run(action.action_type.value, action.target_resource, params)
+
+@router.get("/{action_id}/slack-callback")
+def slack_signed_callback(
+    action_id: int,
+    decision: str,
+    expires: int,
+    sig: str,
+    db: Session = Depends(get_db),
+):
+    """Phase 14: Handle HMAC-signed approve/reject links from Slack notifications."""
+    if not verify_approval_signature(action_id, decision, expires, sig):
+        raise HTTPException(status_code=403, detail="Invalid or expired approval signature")
+    action = db.query(ActionRequest).filter(ActionRequest.id == action_id).first()
+    if not action:
+        raise HTTPException(status_code=404, detail="Action request not found")
+    if action.status != ActionStatus.PENDING_APPROVAL:
+        raise HTTPException(status_code=400, detail=f"Action already in status {action.status.value}")
+
+    action.status = ActionStatus.APPROVED if decision == "approve" else ActionStatus.REJECTED
+    action.updated_at = datetime.utcnow()
+    db.commit()
+    record_audit(db, None, f"SLACK_SIGNED_{action.status.value}", "ActionRequest", str(action.id), {"decision": decision})
+    return {"action_id": action.id, "status": action.status.value, "verified_signature": True}
 
 # In-memory cluster freeze state
 CLUSTER_OPERATIONAL_STATE = {

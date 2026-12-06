@@ -8,6 +8,7 @@ import {
 import { getCurrentUser, clearAuth, api, setAuthToken } from '../services/api';
 import { AmbientCanvas } from './AmbientCanvas';
 import { LiveTelemetryTicker } from './LiveTelemetryTicker';
+import { DrishtiWidget } from './DrishtiWidget';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -95,6 +96,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     { name: 'Services', path: '/services', icon: Server, roleHighlight: 'Engineer' },
     { name: 'Incidents', path: '/incidents', icon: AlertTriangle, roleHighlight: null },
     { name: 'AI Investigation', path: '/investigation', icon: Search, roleHighlight: null },
+    { name: 'Ask Drishti', path: '/drishti', icon: Bot, roleHighlight: null },
     { name: 'Security Intelligence', path: '/security', icon: Shield, roleHighlight: 'Security Analyst' },
     { name: 'Deployment Risk', path: '/deployments', icon: GitCommit, roleHighlight: 'Engineer' },
     { name: 'Agent Activity', path: '/agent-activity', icon: Bot, roleHighlight: null },
@@ -123,12 +125,16 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           <div>
             {/* Brand Header */}
             <div className="h-16 flex items-center px-6 border-b border-white/10 gap-3">
-              <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-violet-500 flex items-center justify-center font-bold text-white shadow-glow-indigo">
-                ⚡
-              </div>
+              <img
+                src="/drishti-icon.svg"
+                alt="Drishti"
+                className="h-10 w-10 rounded-xl shadow-glow-drishti"
+              />
               <div>
-                <div className="font-bold text-sm tracking-wide text-white">NexaTech Ops</div>
-                <div className="text-[10px] text-cyan-400 font-mono tracking-wider">AI SecOps Intelligence</div>
+                <div className="font-bold text-sm tracking-wide text-white flex items-center gap-1.5">
+                  <span>Drishti Ops</span>
+                </div>
+                <div className="text-[10px] text-teal-300 font-mono tracking-wider">Sees incident, proves cause</div>
               </div>
             </div>
 
@@ -283,6 +289,9 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           </main>
         </div>
       </div>
+
+      {/* Floating Drishti Copilot Widget */}
+      <DrishtiWidget />
     </div>
   );
 };

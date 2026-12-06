@@ -1,7 +1,6 @@
-import os
 import math
 import hashlib
-from typing import List
+from typing import List, Dict
 from backend.app.core.config import settings
 
 EMBEDDING_DIM = 256
@@ -10,41 +9,55 @@ class EmbeddingsProvider:
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
         self.client = None
+        self._cache: Dict[str, List[float]] = {}
         if self.api_key:
             try:
                 from google import genai
                 self.client = genai.Client(api_key=self.api_key)
-            except Exception as e:
-                print(f"[!] Could not initialize Gemini GenAI client: {e}")
+            except Exception:
+                self.client = None
+
+    @property
+    def mode(self) -> str:
+        return "GEMINI_EMBEDDINGS" if self.client else "DETERMINISTIC_HASH_FALLBACK"
 
     def get_embedding(self, text: str) -> List[float]:
-        """Generate normalized embedding vector for text."""
+        """Generate L2-normalized embedding vector with in-memory caching."""
+        ckey = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        if ckey in self._cache:
+            return self._cache[ckey]
+
         if self.client:
             try:
                 response = self.client.models.embed_content(
                     model=settings.EMBEDDING_MODEL,
                     contents=text
                 )
-                raw_vec = response.embedding.values
-                # Normalize
+                emb_obj = getattr(response, "embedding", None) or (
+                    response.embeddings[0] if getattr(response, "embeddings", None) else None
+                )
+                raw_vec = emb_obj.values
                 norm = math.sqrt(sum(x * x for x in raw_vec)) or 1.0
-                return [round(x / norm, 6) for x in raw_vec[:EMBEDDING_DIM]]
-            except Exception as e:
-                # Fallback to local deterministic embedding
+                vec = [round(x / norm, 6) for x in raw_vec[:EMBEDDING_DIM]]
+                self._cache[ckey] = vec
+                return vec
+            except Exception:
                 pass
 
-        # Robust, deterministic local text embedding projection
-        # Hashes n-grams and tokens to fixed dimension with frequency weighting & L2 normalization
+        # Deterministic hashed token + bigram projection fallback
         vec = [0.0] * EMBEDDING_DIM
         tokens = text.lower().replace("\n", " ").split()
-        for tok in tokens:
+        ngrams = list(tokens) + [f"{tokens[i]}_{tokens[i+1]}" for i in range(len(tokens) - 1)]
+        for tok in ngrams:
             h = int(hashlib.md5(tok.encode("utf-8")).hexdigest(), 16)
             idx = h % EMBEDDING_DIM
             sign = 1.0 if ((h >> 8) & 1) else -1.0
             vec[idx] += sign * (1.0 + math.log(1.0 + len(tok)))
 
         norm = math.sqrt(sum(x * x for x in vec)) or 1.0
-        return [round(x / norm, 6) for x in vec]
+        out = [round(x / norm, 6) for x in vec]
+        self._cache[ckey] = out
+        return out
 
 embeddings_provider = EmbeddingsProvider()
 

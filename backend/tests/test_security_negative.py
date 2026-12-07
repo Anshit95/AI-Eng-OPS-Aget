@@ -558,3 +558,31 @@ def test_httponly_cookie_auth_and_csrf_protection():
         json={"action_type": "RESTART_SERVICE", "target_resource": "payments-service", "parameters": {}},
     )
     assert res_with_csrf.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Group 4 Supply Chain & Container Hardening Tests
+# ---------------------------------------------------------------------------
+
+def test_dockerfile_and_pinned_supply_chain():
+    """Dockerfile uses python:3.12-slim, non-root USER, HEALTHCHECK, no seed CMD; requirements are pinned."""
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    dockerfile = (root / "Dockerfile").read_text(encoding="utf-8")
+    assert "FROM python:3.12-slim" in dockerfile
+    assert "python:3.10" not in dockerfile
+    assert "USER appuser" in dockerfile
+    assert "HEALTHCHECK" in dockerfile
+    assert "simulator.seed" not in dockerfile
+
+    reqs = [line.strip() for line in (root / "backend" / "requirements.txt").read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")]
+    assert all("==" in line for line in reqs), f"Unpinned packages found: {reqs}"
+    assert not any("python-jose" in line for line in reqs)
+    assert (root / "backend" / "requirements.lock").exists()
+
+    ci_yml = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "pip-audit" in ci_yml
+    assert "npm audit --audit-level=high" in ci_yml
+    assert "gitleaks" in ci_yml
+

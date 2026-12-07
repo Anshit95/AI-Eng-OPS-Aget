@@ -41,6 +41,10 @@ def ensure_schema_columns():
             ("failed_login_attempts", "INTEGER DEFAULT 0 NOT NULL"),
             ("locked_until", "DATETIME"),
         ],
+        "audit_logs": [
+            ("prev_hash", "VARCHAR(64)"),
+            ("hash", "VARCHAR(64)"),
+        ],
         "services": [
             ("fault_state_json", "TEXT")
         ],

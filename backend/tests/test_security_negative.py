@@ -299,3 +299,143 @@ def test_password_policy_and_failed_login_lockout():
     failed_audits = db.query(AuditLog).filter(AuditLog.action == "USER_LOGIN_FAILED").all()
     assert any(a.ip_address and test_email in (a.details_json or "") for a in failed_audits)
     db.close()
+
+
+# ---------------------------------------------------------------------------
+# Group 2 Security Tests: PyJWT, Revocation, SoD, Slack POST, Freeze 423, Audit Chain, RBAC
+# ---------------------------------------------------------------------------
+
+def test_pyjwt_claims_refresh_and_logout_revocation():
+    """PyJWT tokens require exp/iat/jti; refresh rotates jti; logout revokes access token."""
+    from backend.app.core.security import decode_access_token
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+    res_login = client.post(
+        "/api/v1/auth/login/json",
+        json={"email": "lead.engineer@nexatech.internal", "password": "NexaTech2026!Secure"},
+    )
+    assert res_login.status_code == 200
+    toks = res_login.json()
+    claims = decode_access_token(toks["access_token"])
+    assert claims is not None
+    assert all(k in claims for k in ("exp", "iat", "jti", "sub"))
+
+    # Refresh token rotation
+    res_ref = client.post("/api/v1/auth/refresh", json={"refresh_token": toks["refresh_token"]})
+    assert res_ref.status_code == 200
+    new_toks = res_ref.json()
+    assert new_toks["access_token"] != toks["access_token"]
+
+    # Reusing old refresh token must fail (401 revoked)
+    res_reuse = client.post("/api/v1/auth/refresh", json={"refresh_token": toks["refresh_token"]})
+    assert res_reuse.status_code == 401
+
+    # Logout revokes the new access token
+    res_logout = client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {new_toks['access_token']}"},
+    )
+    assert res_logout.status_code == 200
+    res_me_revoked = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {new_toks['access_token']}"},
+    )
+    assert res_me_revoked.status_code == 401
+
+
+def test_separation_of_duties_and_emergency_freeze_db_423():
+    """Admin cannot self-approve own proposal; Emergency freeze persists in DB and returns 423."""
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+    admin_tok = get_auth_token("admin@nexatech.internal")
+    eng_tok = get_auth_token("lead.engineer@nexatech.internal")
+    admin_h = {"Authorization": f"Bearer {admin_tok}"}
+    eng_h = {"Authorization": f"Bearer {eng_tok}"}
+
+    # Admin proposes -> Admin tries to approve own proposal -> 403 SoD violation
+    res_prop = client.post(
+        "/api/v1/actions/",
+        headers=admin_h,
+        json={"action_type": "RESTART_SERVICE", "target_resource": "payments-service", "parameters": {}},
+    )
+    assert res_prop.status_code == 200
+    self_aid = res_prop.json()["id"]
+    res_self_app = client.post(f"/api/v1/actions/{self_aid}/approve", headers=admin_h, json={"approved": True})
+    assert res_self_app.status_code == 403
+
+    # Engineer proposes -> Admin activates freeze -> propose & execute return 423 Locked
+    res_prop2 = client.post(
+        "/api/v1/actions/",
+        headers=eng_h,
+        json={"action_type": "RESTART_SERVICE", "target_resource": "payments-service", "parameters": {}},
+    )
+    aid2 = res_prop2.json()["id"]
+    assert client.post(f"/api/v1/actions/{aid2}/approve", headers=admin_h, json={"approved": True}).status_code == 200
+
+    assert client.post("/api/v1/actions/emergency-freeze?freeze=true&reason=SecTest", headers=admin_h).status_code == 200
+    try:
+        res_frozen_prop = client.post(
+            "/api/v1/actions/",
+            headers=eng_h,
+            json={"action_type": "RESTART_SERVICE", "target_resource": "payments-service", "parameters": {}},
+        )
+        assert res_frozen_prop.status_code == 423
+
+        res_frozen_exec = client.post(f"/api/v1/actions/{aid2}/execute", headers=admin_h)
+        assert res_frozen_exec.status_code == 423
+    finally:
+        client.post("/api/v1/actions/emergency-freeze?freeze=false", headers=admin_h)
+
+
+def test_slack_callback_post_single_use_and_admin_required():
+    """Slack callback rejects GET, rejects non-admin approvers, rejects invalid decisions, and blocks nonce replay."""
+    import time
+    from backend.app.integrations.slack import sign_approval_action
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+    eng_tok = get_auth_token("lead.engineer@nexatech.internal")
+    res_prop = client.post(
+        "/api/v1/actions/",
+        headers={"Authorization": f"Bearer {eng_tok}"},
+        json={"action_type": "RESTART_SERVICE", "target_resource": "payments-service", "parameters": {}},
+    )
+    aid = res_prop.json()["id"]
+    exp = int(time.time()) + 300
+
+    # GET must be rejected (405 or API 404 via SPA catch-all when frontend/dist exists)
+    assert client.get(f"/api/v1/actions/{aid}/slack-callback").status_code in (404, 405)
+
+    # Non-admin email rejected (403)
+    sig_eng = sign_approval_action(aid, "approve", exp, nonce="n-eng-1", approver_email="lead.engineer@nexatech.internal")
+    res_non_admin = client.post(
+        f"/api/v1/actions/{aid}/slack-callback",
+        json={"decision": "approve", "expires": exp, "nonce": "n-eng-1", "sig": sig_eng, "approver_email": "lead.engineer@nexatech.internal"},
+    )
+    assert res_non_admin.status_code == 403
+
+    # Valid Admin POST succeeds once, replay returns 409
+    sig_adm = sign_approval_action(aid, "approve", exp, nonce="n-adm-1", approver_email="admin@nexatech.internal")
+    payload = {"decision": "approve", "expires": exp, "nonce": "n-adm-1", "sig": sig_adm, "approver_email": "admin@nexatech.internal"}
+    assert client.post(f"/api/v1/actions/{aid}/slack-callback", json=payload).status_code == 200
+    assert client.post(f"/api/v1/actions/{aid}/slack-callback", json=payload).status_code == 409
+
+
+def test_viewer_restricted_from_raw_logs_and_audit_stream_and_stored_chain():
+    """Viewer gets 403 on audit-stream & raw logs; audit-stream verifies stored prev_hash/hash chain."""
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+    viewer_tok = get_auth_token("ops.viewer@nexatech.internal")
+    admin_tok = get_auth_token("admin@nexatech.internal")
+
+    assert client.get("/api/v1/actions/audit-stream", headers={"Authorization": f"Bearer {viewer_tok}"}).status_code == 403
+    assert client.get("/api/v1/observability/logs", headers={"Authorization": f"Bearer {viewer_tok}"}).status_code == 403
+
+    res_audit = client.get("/api/v1/actions/audit-stream", headers={"Authorization": f"Bearer {admin_tok}"})
+    assert res_audit.status_code == 200
+    body = res_audit.json()
+    assert body["chain_valid"] is True
+    assert all(r.get("hash") and r.get("prev_hash") for r in body["records"])

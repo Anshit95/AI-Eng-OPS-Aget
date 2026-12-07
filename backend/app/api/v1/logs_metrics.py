@@ -6,8 +6,8 @@ from backend.app.core.database import get_db
 from backend.app.models.observability import MetricObservation, LogEntry
 from backend.app.models.service import Service
 from backend.app.schemas.observability import MetricObservationResponse, LogEntryResponse
-from backend.app.api.deps import get_current_user
-from backend.app.models.user import User
+from backend.app.api.deps import get_current_user, require_role
+from backend.app.models.user import User, UserRole
 
 router = APIRouter()
 
@@ -37,7 +37,7 @@ def get_logs(
     trace_id: Optional[str] = None,
     limit: int = Query(50, le=200),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_role([UserRole.ENGINEER, UserRole.SECURITY_ANALYST, UserRole.ADMINISTRATOR]))
 ):
     query = db.query(LogEntry)
     if service_slug:

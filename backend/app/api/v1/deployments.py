@@ -1,5 +1,6 @@
+import json
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from datetime import datetime
 from pydantic import BaseModel
@@ -9,6 +10,7 @@ from backend.app.models.service import Deployment, Service, PullRequest
 from backend.app.models.investigation import ActionRequest, ActionType, ActionStatus
 from backend.app.schemas.service import DeploymentResponse, PullRequestResponse
 from backend.app.api.deps import get_current_user, require_role, record_audit
+from backend.app.api.v1.actions import _ensure_not_frozen
 from backend.app.models.user import User, UserRole
 
 router = APIRouter()
@@ -85,6 +87,7 @@ def get_canary_telemetry(
 
 @router.post("/propose-rollback")
 def propose_engineered_rollback(
+    request: Request,
     payload: RollbackProposalRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.ENGINEER, UserRole.ADMINISTRATOR]))
@@ -92,6 +95,7 @@ def propose_engineered_rollback(
     """
     Lead Engineer action: Validate pre-flight checks and propose emergency rollback to approval queue.
     """
+    _ensure_not_frozen(db)
     service = db.query(Service).filter(Service.slug == payload.service_slug).first()
     if not service:
         raise HTTPException(status_code=404, detail=f"Service {payload.service_slug} not found")
@@ -99,7 +103,7 @@ def propose_engineered_rollback(
     action = ActionRequest(
         action_type=ActionType.ROLLBACK,
         target_resource=service.slug,
-        parameters_json=f'{{"target_version": "{payload.target_version}", "reason": "{payload.reason}"}}',
+        parameters_json=json.dumps({"target_version": payload.target_version, "reason": payload.reason}),
         status=ActionStatus.PENDING_APPROVAL,
         requested_by_user_id=current_user.id
     )
@@ -109,7 +113,8 @@ def propose_engineered_rollback(
 
     record_audit(
         db, current_user, "ENGINEER_ROLLBACK_PROPOSED", "Deployment", service.slug,
-        {"target_version": payload.target_version, "reason": payload.reason, "action_id": action.id}
+        {"target_version": payload.target_version, "reason": payload.reason, "action_id": action.id},
+        request=request,
     )
 
     return {

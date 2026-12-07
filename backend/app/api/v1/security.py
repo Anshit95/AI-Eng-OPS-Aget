@@ -1,5 +1,5 @@
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 from datetime import datetime
 import json
@@ -136,6 +136,7 @@ def get_threat_hunting_graph(
 
 @router.post("/quarantine-workload")
 def quarantine_workload(
+    request: Request,
     payload: QuarantineWorkloadRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.SECURITY_ANALYST, UserRole.ADMINISTRATOR]))
@@ -153,7 +154,8 @@ def quarantine_workload(
 
     record_audit(
         db, current_user, "WORKLOAD_QUARANTINED", "Service", str(service.id),
-        {"service": service.slug, "reason": payload.reason, "isolate_network": payload.isolate_network}
+        {"service": service.slug, "reason": payload.reason, "isolate_network": payload.isolate_network},
+        request=request,
     )
 
     return {
@@ -167,6 +169,7 @@ def quarantine_workload(
 
 @router.post("/revoke-identity")
 def revoke_identity(
+    request: Request,
     payload: RevokeIdentityRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.SECURITY_ANALYST, UserRole.ADMINISTRATOR]))
@@ -177,7 +180,8 @@ def revoke_identity(
     """
     record_audit(
         db, current_user, "IAM_IDENTITY_REVOKED", "Identity", payload.principal,
-        {"principal": payload.principal, "reason": payload.reason, "terminate_sessions": payload.terminate_active_sessions}
+        {"principal": payload.principal, "reason": payload.reason, "terminate_sessions": payload.terminate_active_sessions},
+        request=request,
     )
 
     return {
@@ -191,6 +195,7 @@ def revoke_identity(
 
 @router.post("/cve-triage")
 def triage_cve(
+    request: Request,
     payload: CVETriageRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.SECURITY_ANALYST, UserRole.ADMINISTRATOR]))
@@ -223,7 +228,8 @@ def triage_cve(
     db.commit()
     record_audit(
         db, current_user, "CVE_TRIAGED", "SecurityFinding", str(finding.id),
-        {"cve_id": payload.cve_id, "status": finding.status.value, "notes": payload.analyst_notes}
+        {"cve_id": payload.cve_id, "status": finding.status.value, "notes": payload.analyst_notes},
+        request=request,
     )
 
     return {

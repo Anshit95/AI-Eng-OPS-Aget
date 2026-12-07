@@ -1,23 +1,39 @@
 from datetime import datetime, timedelta, timezone
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
 from backend.app.core.security import (
     verify_password,
     create_access_token,
+    create_refresh_token,
+    decode_token,
     hash_password,
     validate_password_policy,
 )
 from backend.app.models.user import User, UserRole
+from backend.app.models.investigation import RevokedToken
 from backend.app.schemas.auth import Token, UserResponse, LoginRequest, UserCreateRequest
-from backend.app.api.deps import get_current_user, require_role, record_audit, get_client_ip
+from backend.app.api.deps import (
+    get_current_user,
+    require_role,
+    record_audit,
+    get_client_ip,
+    oauth2_scheme,
+    extract_bearer_or_cookie_token,
+)
 
 router = APIRouter()
 
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_MINUTES = 15
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str
 
 
 def _authenticate_user(db: Session, email: str, password: str, request: Request) -> User:
@@ -67,6 +83,18 @@ def _authenticate_user(db: Session, email: str, password: str, request: Request)
     return user
 
 
+def _issue_token_pair(user: User) -> dict:
+    claims = {"sub": user.email, "role": user.role.value, "id": user.id}
+    return {
+        "access_token": create_access_token(data=claims),
+        "refresh_token": create_refresh_token(data=claims),
+        "token_type": "bearer",
+        "role": user.role.value,
+        "email": user.email,
+        "full_name": user.full_name,
+    }
+
+
 @router.post("/login", response_model=Token)
 def login_for_access_token(
     request: Request,
@@ -74,17 +102,8 @@ def login_for_access_token(
     db: Session = Depends(get_db),
 ):
     user = _authenticate_user(db, form_data.username, form_data.password, request)
-    access_token = create_access_token(
-        data={"sub": user.email, "role": user.role.value, "id": user.id}
-    )
     record_audit(db, user, "USER_LOGIN_SUCCESS", "User", str(user.id), {"email": user.email}, request=request)
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "role": user.role.value,
-        "email": user.email,
-        "full_name": user.full_name,
-    }
+    return _issue_token_pair(user)
 
 
 @router.post("/login/json", response_model=Token)
@@ -94,17 +113,58 @@ def login_json(
     db: Session = Depends(get_db),
 ):
     user = _authenticate_user(db, payload.email, payload.password, request)
-    access_token = create_access_token(
-        data={"sub": user.email, "role": user.role.value, "id": user.id}
-    )
     record_audit(db, user, "USER_LOGIN_SUCCESS", "User", str(user.id), {"email": user.email}, request=request)
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "role": user.role.value,
-        "email": user.email,
-        "full_name": user.full_name,
-    }
+    return _issue_token_pair(user)
+
+
+@router.post("/refresh", response_model=Token)
+def refresh_access_token(
+    request: Request,
+    payload: RefreshTokenRequest,
+    db: Session = Depends(get_db),
+):
+    """Rotate refresh token (revoking old jti) and issue fresh access + refresh tokens."""
+    decoded = decode_token(payload.refresh_token, expected_type="refresh")
+    if not decoded:
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+
+    jti = decoded.get("jti")
+    if db.query(RevokedToken).filter(RevokedToken.jti == jti).first():
+        raise HTTPException(status_code=401, detail="Refresh token has been revoked")
+
+    user = db.query(User).filter(User.email == decoded.get("sub")).first()
+    if not user or not user.is_active:
+        raise HTTPException(status_code=401, detail="User not found or inactive")
+
+    exp_ts = datetime.fromtimestamp(decoded["exp"], tz=timezone.utc).replace(tzinfo=None)
+    db.add(RevokedToken(jti=jti, expires_at=exp_ts))
+    db.commit()
+
+    record_audit(db, user, "TOKEN_REFRESHED", "User", str(user.id), request=request)
+    return _issue_token_pair(user)
+
+
+@router.post("/logout")
+def logout_user(
+    request: Request,
+    bearer_token: Optional[str] = Depends(oauth2_scheme),
+    payload: Optional[RefreshTokenRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Server-side revoke current access token (and optional refresh token)."""
+    raw_access = extract_bearer_or_cookie_token(request, bearer_token)
+    for tok, ttype in [(raw_access, "access"), (payload.refresh_token if payload else None, "refresh")]:
+        if not tok:
+            continue
+        dec = decode_token(tok, expected_type=ttype)
+        if dec and dec.get("jti"):
+            if not db.query(RevokedToken).filter(RevokedToken.jti == dec["jti"]).first():
+                exp_ts = datetime.fromtimestamp(dec["exp"], tz=timezone.utc).replace(tzinfo=None)
+                db.add(RevokedToken(jti=dec["jti"], expires_at=exp_ts))
+    db.commit()
+    record_audit(db, current_user, "USER_LOGOUT", "User", str(current_user.id), request=request)
+    return {"status": "LOGGED_OUT"}
 
 
 @router.get("/me", response_model=UserResponse)

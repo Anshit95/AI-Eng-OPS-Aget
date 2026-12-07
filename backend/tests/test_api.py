@@ -137,8 +137,10 @@ def test_rag_knowledge_search():
     assert found_rollback_guidance
 
 def test_agent_investigation_and_remediation_lifecycle():
-    token = get_auth_token("admin@nexatech.internal")
-    headers = {"Authorization": f"Bearer {token}"}
+    eng_token = get_auth_token("lead.engineer@nexatech.internal")
+    admin_token = get_auth_token("admin@nexatech.internal")
+    eng_headers = {"Authorization": f"Bearer {eng_token}"}
+    headers = {"Authorization": f"Bearer {admin_token}"}
 
     # Find the payments incident
     db = SessionLocal()
@@ -147,7 +149,7 @@ def test_agent_investigation_and_remediation_lifecycle():
     assert inc is not None
 
     # Run agent investigation
-    res_inv = client.post("/api/v1/agent/investigate", headers=headers, json={"incident_id": inc.id})
+    res_inv = client.post("/api/v1/agent/investigate", headers=eng_headers, json={"incident_id": inc.id})
     assert res_inv.status_code == 200
     inv_data = res_inv.json()
     assert inv_data["status"] == "COMPLETED"
@@ -158,8 +160,8 @@ def test_agent_investigation_and_remediation_lifecycle():
     recs = inv_data["recommendations"]
     assert any(r["action_type"] == "ROLLBACK" for r in recs)
 
-    # Propose the rollback action
-    res_prop = client.post("/api/v1/actions/", headers=headers, json={
+    # Engineer proposes the rollback action (enforces separation of duties)
+    res_prop = client.post("/api/v1/actions/", headers=eng_headers, json={
         "incident_id": inc.id,
         "investigation_id": inv_data["investigation_id"],
         "action_type": "ROLLBACK",
@@ -169,7 +171,7 @@ def test_agent_investigation_and_remediation_lifecycle():
     assert res_prop.status_code == 200
     action_id = res_prop.json()["id"]
 
-    # Approve action
+    # Administrator approves action (different user than requester)
     res_app = client.post(f"/api/v1/actions/{action_id}/approve", headers=headers, json={"approved": True})
     assert res_app.status_code == 200
 

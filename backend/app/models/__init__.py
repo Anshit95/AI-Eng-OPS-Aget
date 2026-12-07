@@ -11,6 +11,7 @@ from backend.app.models.knowledge import Document, DocumentChunk, DocumentCatego
 from backend.app.models.investigation import (
     Investigation, InvestigationStatus, ActionRequest, ActionType, ActionStatus, AuditLog,
     AgentTraceSpan, IncidentMemory, Postmortem, AlertGroup, HumanFeedback,
+    RevokedToken, UsedSlackNonce, SystemOperationalState,
 )
 from backend.app.models.service import ServiceDependency  # noqa: F401 – new in phase 6
 from backend.app.models.evaluation import EvaluationRun
@@ -28,6 +29,7 @@ __all__ = [
     "Document", "DocumentChunk", "DocumentCategory",
     "Investigation", "InvestigationStatus", "ActionRequest", "ActionType", "ActionStatus", "AuditLog",
     "AgentTraceSpan", "IncidentMemory", "Postmortem", "AlertGroup", "HumanFeedback",
+    "RevokedToken", "UsedSlackNonce", "SystemOperationalState",
     "EvaluationRun",
     "AssistantConversation", "AssistantMessage",
 ]

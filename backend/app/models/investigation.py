@@ -87,7 +87,39 @@ class AuditLog(Base):
     resource_id = Column(String(100), nullable=True)
     details_json = Column(Text, nullable=True)
     ip_address = Column(String(45), default="127.0.0.1")
+    prev_hash = Column(String(64), nullable=True)
+    hash = Column(String(64), nullable=True)
     timestamp = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+
+class RevokedToken(Base):
+    __tablename__ = "revoked_tokens"
+
+    id = Column(Integer, primary_key=True, index=True)
+    jti = Column(String(64), unique=True, index=True, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class UsedSlackNonce(Base):
+    __tablename__ = "used_slack_nonces"
+
+    id = Column(Integer, primary_key=True, index=True)
+    nonce = Column(String(128), unique=True, index=True, nullable=False)
+    action_id = Column(Integer, nullable=False)
+    approved_by_email = Column(String(120), nullable=False)
+    used_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class SystemOperationalState(Base):
+    __tablename__ = "system_operational_state"
+
+    id = Column(Integer, primary_key=True, default=1)
+    emergency_freeze_active = Column(Boolean, default=False, nullable=False)
+    frozen_by = Column(String(120), nullable=True)
+    frozen_at = Column(DateTime, nullable=True)
+    freeze_reason = Column(Text, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
 class AgentTraceSpan(Base):
     __tablename__ = "agent_trace_spans"

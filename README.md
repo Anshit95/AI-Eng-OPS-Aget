@@ -188,6 +188,7 @@ VS Code launch and task configs are included in `.vscode/launch.json` and `.vsco
    ```bash
    python -m backend.app.simulator.seed --reset --seed 42
    python -m backend.app.ml.pipeline
+   .\backend\venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload --port 8000
    ```
 4. Press `F5` in VS Code and choose **"Full Stack (Backend + Frontend)"** (starts FastAPI on `:8000` and Vite on `:5173`).
 

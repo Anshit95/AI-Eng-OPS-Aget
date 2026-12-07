@@ -31,7 +31,12 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       .catch(() => {});
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // ignore if session already expired
+    }
     clearAuth();
     navigate('/login');
   };

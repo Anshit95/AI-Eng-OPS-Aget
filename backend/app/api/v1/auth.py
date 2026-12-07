@@ -1,11 +1,14 @@
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from backend.app.core.config import settings
 from backend.app.core.database import get_db
+from backend.app.core.rate_limit import auth_rate_limiter
 from backend.app.core.security import (
     verify_password,
     create_access_token,
@@ -18,6 +21,7 @@ from backend.app.models.user import User, UserRole
 from backend.app.models.investigation import RevokedToken
 from backend.app.schemas.auth import Token, UserResponse, LoginRequest, UserCreateRequest
 from backend.app.api.deps import (
+    ACCESS_COOKIE_NAME,
     get_current_user,
     require_role,
     record_audit,
@@ -30,13 +34,23 @@ router = APIRouter()
 
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_MINUTES = 15
+REFRESH_COOKIE_NAME = "ops_refresh_token"
+CSRF_COOKIE_NAME = "ops_csrf_token"
 
 
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str
+    refresh_token: Optional[str] = None
 
 
 def _authenticate_user(db: Session, email: str, password: str, request: Request) -> User:
+    ok_email, retry_after = auth_rate_limiter.is_allowed_key(f"email:{email.lower()}", custom_limit=20)
+    if not ok_email:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many login attempts for this account. Please wait and retry.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
     client_ip = get_client_ip(request)
     user = db.query(User).filter(User.email == email).first()
     now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -83,11 +97,44 @@ def _authenticate_user(db: Session, email: str, password: str, request: Request)
     return user
 
 
-def _issue_token_pair(user: User) -> dict:
+def _issue_token_pair(user: User, response: Response) -> dict:
     claims = {"sub": user.email, "role": user.role.value, "id": user.id}
+    access_token = create_access_token(data=claims)
+    refresh_token = create_refresh_token(data=claims)
+    csrf_token = secrets.token_urlsafe(24)
+    is_prod = (settings.ENVIRONMENT or "").strip().lower() == "production"
+
+    response.set_cookie(
+        key=ACCESS_COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        secure=is_prod,
+        samesite="strict",
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        httponly=True,
+        secure=is_prod,
+        samesite="strict",
+        max_age=settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+        path="/api/v1/auth",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        httponly=False,
+        secure=is_prod,
+        samesite="strict",
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
     return {
-        "access_token": create_access_token(data=claims),
-        "refresh_token": create_refresh_token(data=claims),
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "csrf_token": csrf_token,
         "token_type": "bearer",
         "role": user.role.value,
         "email": user.email,
@@ -98,33 +145,40 @@ def _issue_token_pair(user: User) -> dict:
 @router.post("/login", response_model=Token)
 def login_for_access_token(
     request: Request,
+    response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
     user = _authenticate_user(db, form_data.username, form_data.password, request)
     record_audit(db, user, "USER_LOGIN_SUCCESS", "User", str(user.id), {"email": user.email}, request=request)
-    return _issue_token_pair(user)
+    return _issue_token_pair(user, response)
 
 
 @router.post("/login/json", response_model=Token)
 def login_json(
     request: Request,
+    response: Response,
     payload: LoginRequest,
     db: Session = Depends(get_db),
 ):
     user = _authenticate_user(db, payload.email, payload.password, request)
     record_audit(db, user, "USER_LOGIN_SUCCESS", "User", str(user.id), {"email": user.email}, request=request)
-    return _issue_token_pair(user)
+    return _issue_token_pair(user, response)
 
 
 @router.post("/refresh", response_model=Token)
 def refresh_access_token(
     request: Request,
-    payload: RefreshTokenRequest,
+    response: Response,
+    payload: Optional[RefreshTokenRequest] = None,
     db: Session = Depends(get_db),
 ):
-    """Rotate refresh token (revoking old jti) and issue fresh access + refresh tokens."""
-    decoded = decode_token(payload.refresh_token, expected_type="refresh")
+    """Rotate refresh token (revoking old jti) and issue fresh HttpOnly cookie + tokens."""
+    raw_refresh = (payload.refresh_token if payload else None) or request.cookies.get(REFRESH_COOKIE_NAME)
+    if not raw_refresh:
+        raise HTTPException(status_code=401, detail="Missing refresh token")
+
+    decoded = decode_token(raw_refresh, expected_type="refresh")
     if not decoded:
         raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
 
@@ -141,20 +195,23 @@ def refresh_access_token(
     db.commit()
 
     record_audit(db, user, "TOKEN_REFRESHED", "User", str(user.id), request=request)
-    return _issue_token_pair(user)
+    return _issue_token_pair(user, response)
 
 
 @router.post("/logout")
 def logout_user(
     request: Request,
+    response: Response,
     bearer_token: Optional[str] = Depends(oauth2_scheme),
     payload: Optional[RefreshTokenRequest] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Server-side revoke current access token (and optional refresh token)."""
+    """Server-side revoke active JWTs and clear HttpOnly auth cookies."""
     raw_access = extract_bearer_or_cookie_token(request, bearer_token)
-    for tok, ttype in [(raw_access, "access"), (payload.refresh_token if payload else None, "refresh")]:
+    raw_refresh = (payload.refresh_token if payload else None) or request.cookies.get(REFRESH_COOKIE_NAME)
+
+    for tok, ttype in [(raw_access, "access"), (raw_refresh, "refresh")]:
         if not tok:
             continue
         dec = decode_token(tok, expected_type=ttype)
@@ -163,6 +220,11 @@ def logout_user(
                 exp_ts = datetime.fromtimestamp(dec["exp"], tz=timezone.utc).replace(tzinfo=None)
                 db.add(RevokedToken(jti=dec["jti"], expires_at=exp_ts))
     db.commit()
+
+    response.delete_cookie(ACCESS_COOKIE_NAME, path="/")
+    response.delete_cookie(REFRESH_COOKIE_NAME, path="/api/v1/auth")
+    response.delete_cookie(CSRF_COOKIE_NAME, path="/")
+
     record_audit(db, current_user, "USER_LOGOUT", "User", str(current_user.id), request=request)
     return {"status": "LOGGED_OUT"}
 

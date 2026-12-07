@@ -15,11 +15,18 @@ def get_auth_token(email: str, password: str = "NexaTech2026!Secure") -> str:
 def test_health_endpoints():
     res = client.get("/health")
     assert res.status_code == 200
-    assert res.json()["status"] == "healthy"
+    assert res.json() == {"status": "healthy"}
 
     res_v1 = client.get("/api/v1/health/health")
     assert res_v1.status_code == 200
-    assert res_v1.json()["database"] == "ok"
+    assert res_v1.json() == {"status": "healthy"}
+    assert "environment" not in res_v1.json()
+    assert "gemini_api_configured" not in res_v1.json()
+
+    admin_token = get_auth_token("admin@nexatech.internal")
+    res_det = client.get("/api/v1/health/details", headers={"Authorization": f"Bearer {admin_token}"})
+    assert res_det.status_code == 200
+    assert res_det.json()["database"] == "ok"
 
 def test_auth_success_and_failure():
     # Valid login

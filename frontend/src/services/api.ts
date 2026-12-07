@@ -1,12 +1,17 @@
 const API_BASE = '/api/v1';
 
+// JWT stays strictly in HttpOnly cookies; localStorage holds non-sensitive UI display profile only.
 export function getAuthToken(): string | null {
-  return localStorage.getItem('ops_token');
+  return localStorage.getItem('ops_user');
 }
 
-export function setAuthToken(token: string, user: any) {
-  localStorage.setItem('ops_token', token);
-  localStorage.setItem('ops_user', JSON.stringify(user));
+export function setAuthToken(_token: string | null, user: any) {
+  localStorage.removeItem('ops_token');
+  localStorage.setItem('ops_user', JSON.stringify({
+    email: user.email,
+    full_name: user.full_name,
+    role: user.role,
+  }));
 }
 
 export function getCurrentUser() {
@@ -19,19 +24,28 @@ export function clearAuth() {
   localStorage.removeItem('ops_user');
 }
 
+function getCookieValue(name: string): string {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = getAuthToken();
+  const method = (options.method || 'GET').toUpperCase();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> || {})
   };
 
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    const csrf = getCookieValue('ops_csrf_token');
+    if (csrf) {
+      headers['X-CSRF-Token'] = csrf;
+    }
   }
 
   const response = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
+    credentials: 'include',
     headers
   });
 
@@ -58,6 +72,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, password })
     }),
+  logout: () =>
+    request<any>('/auth/logout', { method: 'POST' }),
   getMe: () => request<any>('/auth/me'),
 
   // Dashboard & Overview
@@ -272,12 +288,13 @@ export const api = {
       onError?: (err: string) => void;
     }
   ) => {
-    const token = getAuthToken();
+    const csrf = getCookieValue('ops_csrf_token');
     const res = await fetch(`${API_BASE}/assistant/chat`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
       },
       body: JSON.stringify({ ...payload, stream: true }),
     });

@@ -439,3 +439,122 @@ def test_viewer_restricted_from_raw_logs_and_audit_stream_and_stored_chain():
     body = res_audit.json()
     assert body["chain_valid"] is True
     assert all(r.get("hash") and r.get("prev_hash") for r in body["records"])
+
+
+# ---------------------------------------------------------------------------
+# Group 3 Security Tests: Rate Limiter 429, Strict CSP, Health Redaction, Cookies/CSRF, Prod Docs
+# ---------------------------------------------------------------------------
+
+def test_rate_limit_returns_429_with_security_headers_and_per_email_key():
+    """Rate limiter inside middleware returns HTTP 429 JSONResponse (never 500) with security headers & per-email limit."""
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+    # Trigger per-email rate limit (20 req/min on auth_rate_limiter)
+    for _ in range(20):
+        ok, _ = auth_rate_limiter.is_allowed_key("email:spam@nexatech.internal", custom_limit=20)
+        assert ok is True
+
+    res_429 = client.post(
+        "/api/v1/auth/login/json",
+        json={"email": "spam@nexatech.internal", "password": "WrongPassword123!"},
+    )
+    assert res_429.status_code == 429
+    assert "Retry-After" in res_429.headers
+
+    # Trigger middleware IP rate limit end-to-end (30 req/min on auth_rate_limiter)
+    auth_rate_limiter.requests.clear()
+    last_res = None
+    for idx in range(31):
+        last_res = client.post(
+            "/api/v1/auth/login/json",
+            json={"email": f"other{idx}@nexatech.internal", "password": "WrongPassword123!"},
+        )
+    assert last_res is not None
+    assert last_res.status_code == 429
+    assert "Retry-After" in last_res.headers
+    assert "Content-Security-Policy" in last_res.headers
+    assert last_res.headers.get("X-Content-Type-Options") == "nosniff"
+    auth_rate_limiter.requests.clear()
+
+
+def test_strict_csp_cors_and_production_docs_disabled():
+    """CSP forbids unsafe-inline/unsafe-eval in script-src and omits X-XSS-Protection; prod disables docs."""
+    from backend.app.main import create_app
+    from backend.app.core.config import settings
+
+    res = client.get("/health")
+    csp = res.headers.get("Content-Security-Policy", "")
+    assert "script-src 'self';" in csp
+    assert "unsafe-eval" not in csp
+    assert "object-src 'none'" in csp
+    assert "base-uri 'self'" in csp
+    assert "form-action 'self'" in csp
+    assert "X-XSS-Protection" not in res.headers
+
+    orig_env = settings.ENVIRONMENT
+    try:
+        settings.ENVIRONMENT = "production"
+        prod_app = create_app()
+        assert prod_app.docs_url is None
+        assert prod_app.redoc_url is None
+        assert prod_app.openapi_url is None
+    finally:
+        settings.ENVIRONMENT = orig_env
+
+
+def test_health_redacts_errors_and_details_admin_only():
+    """Unauthenticated health leaks no environment/gemini/exception strings; /details requires Admin."""
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+    res = client.get("/api/v1/health/health")
+    assert res.status_code == 200
+    assert list(res.json().keys()) == ["status"]
+
+    viewer_tok = get_auth_token("ops.viewer@nexatech.internal")
+    assert client.get("/api/v1/health/details", headers={"Authorization": f"Bearer {viewer_tok}"}).status_code == 403
+
+    admin_tok = get_auth_token("admin@nexatech.internal")
+    res_adm = client.get("/api/v1/health/details", headers={"Authorization": f"Bearer {admin_tok}"})
+    assert res_adm.status_code == 200
+    assert "environment" in res_adm.json()
+    assert "gemini_api_configured" in res_adm.json()
+
+
+def test_httponly_cookie_auth_and_csrf_protection():
+    """Login sets HttpOnly/SameSite=Strict JWT cookie; cookie mutations require matching X-CSRF-Token."""
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+    cookie_client = TestClient(app)
+    res_login = cookie_client.post(
+        "/api/v1/auth/login/json",
+        json={"email": "lead.engineer@nexatech.internal", "password": "NexaTech2026!Secure"},
+    )
+    assert res_login.status_code == 200
+    set_cookie_headers = res_login.headers.get_list("set-cookie")
+    joined_cookies = "\n".join(set_cookie_headers).lower()
+    assert "ops_access_token=" in joined_cookies
+    assert "httponly" in joined_cookies
+    assert "samesite=strict" in joined_cookies
+    csrf_tok = res_login.json()["csrf_token"]
+
+    # Cookie-based GET succeeds without CSRF header
+    assert cookie_client.get("/api/v1/auth/me").status_code == 200
+
+    # Cookie-based POST without X-CSRF-Token must fail with 403 CSRF error
+    res_no_csrf = cookie_client.post(
+        "/api/v1/actions/",
+        json={"action_type": "RESTART_SERVICE", "target_resource": "payments-service", "parameters": {}},
+    )
+    assert res_no_csrf.status_code == 403
+    assert "CSRF" in res_no_csrf.json()["detail"]
+
+    # Cookie-based POST WITH matching X-CSRF-Token succeeds
+    res_with_csrf = cookie_client.post(
+        "/api/v1/actions/",
+        headers={"X-CSRF-Token": csrf_tok},
+        json={"action_type": "RESTART_SERVICE", "target_resource": "payments-service", "parameters": {}},
+    )
+    assert res_with_csrf.status_code == 200

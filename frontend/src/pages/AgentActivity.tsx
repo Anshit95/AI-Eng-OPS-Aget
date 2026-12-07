@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { Brain, CheckCircle2, Cpu, Shield } from 'lucide-react';
 import { api } from '../services/api';
-import { Bot, CheckCircle2, Shield, Cpu, Activity, Brain } from 'lucide-react';
+import { Badge } from '../components/ui/Badge';
+import { Card } from '../components/ui/Card';
+import { DataTable, DataTableColumn } from '../components/ui/DataTable';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Stat } from '../components/ui/Stat';
 
 export const AgentActivity: React.FC = () => {
   const [status, setStatus] = useState<any | null>(null);
@@ -26,195 +31,208 @@ export const AgentActivity: React.FC = () => {
       .finally(() => setLoading(false));
   }, []);
 
-  return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-          <Bot className="w-6 h-6 text-indigo-400" />
-          Agent Health, Trace Spans &amp; Incident Memory
-        </h1>
-        <p className="text-xs text-slate-400 mt-1 font-mono">
-          Model routing, latency/cost telemetry, deterministic claim verification, and learned episodes
-        </p>
-      </div>
+  const spanColumns: DataTableColumn<any>[] = [
+    {
+      key: 'agent',
+      header: 'Agent',
+      render: (sp) => <span className="font-mono font-medium text-ink-1">{sp.agent_name}</span>,
+    },
+    {
+      key: 'tool',
+      header: 'Span / Tool',
+      render: (sp) => <span className="font-mono text-ink-2">{sp.tool_name || sp.span_name}</span>,
+    },
+    {
+      key: 'model',
+      header: 'Model',
+      render: (sp) => <span className="font-mono text-ink-3">{sp.model_used}</span>,
+    },
+    {
+      key: 'latency',
+      header: 'Latency',
+      render: (sp) => <span className="font-mono text-ink-1 tabular-nums">{sp.latency_ms} ms</span>,
+    },
+    {
+      key: 'tokens',
+      header: 'Tokens',
+      render: (sp) => (
+        <span className="font-mono text-ink-2 tabular-nums">
+          {(sp.tokens_in || 0) + (sp.tokens_out || 0)}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      align: 'right',
+      render: (sp) => <Badge variant="ok">{sp.status}</Badge>,
+    },
+  ];
 
-      {/* Agent Health KPIs (Phase 13) */}
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Agent Activity & Trace Spans"
+        description="Model routing, latency and cost metrics, deterministic claim verification, and episode memory."
+      />
+
       {health && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Investigations</div>
-            <div className="text-xl font-bold text-white font-mono mt-1">{health.total_investigations}</div>
-          </div>
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Avg Latency</div>
-            <div className="text-xl font-bold text-cyan-400 font-mono mt-1">{health.avg_latency_ms} ms</div>
-          </div>
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Total Cost</div>
-            <div className="text-xl font-bold text-emerald-400 font-mono mt-1">${Number(health.total_cost_usd || 0).toFixed(4)}</div>
-          </div>
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Unsupported Rate</div>
-            <div className="text-xl font-bold text-indigo-400 font-mono mt-1">{((health.avg_unsupported_claim_rate || 0) * 100).toFixed(1)}%</div>
-          </div>
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
-            <div className="text-[10px] font-mono text-slate-400 uppercase">Abstention Rate</div>
-            <div className="text-xl font-bold text-amber-400 font-mono mt-1">{((health.abstention_rate || 0) * 100).toFixed(1)}%</div>
-          </div>
+          <Stat label="Investigations" value={health.total_investigations} />
+          <Stat label="Avg Latency" value={`${health.avg_latency_ms} ms`} />
+          <Stat label="Total Cost" value={`$${Number(health.total_cost_usd || 0).toFixed(4)}`} />
+          <Stat
+            label="Unsupported Rate"
+            value={`${((health.avg_unsupported_claim_rate || 0) * 100).toFixed(1)}%`}
+          />
+          <Stat
+            label="Abstention Rate"
+            value={`${((health.abstention_rate || 0) * 100).toFixed(1)}%`}
+          />
         </div>
       )}
 
-      {/* Agent Status Card */}
       {status && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-            <h2 className="text-sm font-bold text-white font-mono flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-indigo-400" />
-              Runtime Model Routing &amp; Budgets
+          <Card className="p-6 space-y-4">
+            <h2 className="text-base font-semibold text-ink-1 flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-ink-3" aria-hidden="true" />
+              <span>Model Routing &amp; Budgets</span>
             </h2>
-            <div className="space-y-2 text-xs font-mono">
-              <div className="flex justify-between py-1.5 border-b border-slate-800">
-                <span className="text-slate-400">Agent Status:</span>
-                <span className="text-emerald-400 font-bold">{status.status}</span>
+            <div className="divide-y divide-border text-xs">
+              <div className="flex justify-between py-2">
+                <span className="text-ink-2">Agent Status</span>
+                <Badge variant="ok">{status.status}</Badge>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-800">
-                <span className="text-slate-400">Execution Mode:</span>
-                <span className="text-cyan-400 font-bold">{status.execution_mode}</span>
+              <div className="flex justify-between py-2">
+                <span className="text-ink-2">Execution Mode</span>
+                <span className="font-mono font-medium text-ink-1">{status.execution_mode}</span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-800">
-                <span className="text-slate-400">Fast / Strong Models:</span>
-                <span className="text-indigo-400">{status.fast_model} / {status.strong_model}</span>
+              <div className="flex justify-between py-2">
+                <span className="text-ink-2">Fast / Strong Models</span>
+                <span className="font-mono text-ink-1">
+                  {status.fast_model} / {status.strong_model}
+                </span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-800">
-                <span className="text-slate-400">Embeddings Engine:</span>
-                <span className="text-indigo-400">{status.embedding_model}</span>
+              <div className="flex justify-between py-2">
+                <span className="text-ink-2">Embeddings Engine</span>
+                <span className="font-mono text-ink-1">{status.embedding_model}</span>
               </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-slate-400">Budget Caps:</span>
-                <span className="text-white">
-                  {status.budgets?.max_steps} steps • {status.budgets?.max_tokens} tok • ${status.budgets?.max_cost_usd}
+              <div className="flex justify-between py-2">
+                <span className="text-ink-2">Budget Caps</span>
+                <span className="font-mono text-ink-1 tabular-nums">
+                  {status.budgets?.max_steps} steps · {status.budgets?.max_tokens} tok · $
+                  {status.budgets?.max_cost_usd}
                 </span>
               </div>
             </div>
-          </div>
+          </Card>
 
-          <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
-            <h2 className="text-sm font-bold text-white font-mono flex items-center gap-2">
-              <Shield className="w-4 h-4 text-emerald-400" />
-              Active AI Safety &amp; Grounding Controls
+          <Card className="p-6 space-y-4">
+            <h2 className="text-base font-semibold text-ink-1 flex items-center gap-2">
+              <Shield className="w-4 h-4 text-ink-3" aria-hidden="true" />
+              <span>Safety &amp; Grounding Controls</span>
             </h2>
-            <div className="space-y-2.5 text-xs font-mono">
-              <div className="flex items-center gap-2 text-slate-300">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>Untrusted Data Isolation &amp; Secret/PII Redaction</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-300">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>Deterministic Verifier: Every claim checked against evidence_ids</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-300">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>Human-In-The-Loop Approval + Independent Fresh Telemetry Check</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-300">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                <span>Least Privilege RBAC: Read-only tools for investigation &amp; chat</span>
-              </div>
-            </div>
-          </div>
+            <ul className="space-y-2.5 text-xs text-ink-2">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-semantic-ok flex-shrink-0" aria-hidden="true" />
+                <span>Untrusted data isolation &amp; secret/PII redaction before LLM calls</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-semantic-ok flex-shrink-0" aria-hidden="true" />
+                <span>Deterministic verifier checks numbers, SHAs, and evidence IDs</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-semantic-ok flex-shrink-0" aria-hidden="true" />
+                <span>Approval-gated remediation with independent telemetry verification</span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-semantic-ok flex-shrink-0" aria-hidden="true" />
+                <span>Least-privilege RBAC across read-only investigation &amp; chat tools</span>
+              </li>
+            </ul>
+          </Card>
         </div>
       )}
 
-      {/* OpenTelemetry-Compatible Trace Spans */}
       {health && health.recent_spans && health.recent_spans.length > 0 && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-          <h2 className="text-sm font-bold text-white font-mono flex items-center gap-2 uppercase tracking-wider">
-            <Activity className="w-4 h-4 text-cyan-400" />
-            Recent Agent Trace Spans
-          </h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs font-mono text-left">
-              <thead className="text-slate-400 border-b border-slate-800">
-                <tr>
-                  <th className="py-2 pr-3">Agent</th>
-                  <th className="py-2 pr-3">Span / Tool</th>
-                  <th className="py-2 pr-3">Model</th>
-                  <th className="py-2 pr-3">Latency</th>
-                  <th className="py-2 pr-3">Tokens</th>
-                  <th className="py-2">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {health.recent_spans.slice(0, 10).map((sp: any) => (
-                  <tr key={sp.id}>
-                    <td className="py-2 pr-3 text-indigo-300">{sp.agent_name}</td>
-                    <td className="py-2 pr-3 text-slate-200">{sp.tool_name || sp.span_name}</td>
-                    <td className="py-2 pr-3 text-slate-400">{sp.model_used}</td>
-                    <td className="py-2 pr-3 text-cyan-300">{sp.latency_ms} ms</td>
-                    <td className="py-2 pr-3 text-slate-300">{(sp.tokens_in || 0) + (sp.tokens_out || 0)}</td>
-                    <td className="py-2 text-emerald-400">{sp.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <section aria-label="Recent agent trace spans" className="space-y-3">
+          <h2 className="text-base font-semibold text-ink-1">Recent Trace Spans</h2>
+          <DataTable
+            columns={spanColumns}
+            rows={health.recent_spans.slice(0, 10)}
+            rowKey={(sp, idx) => sp.id || idx}
+          />
+        </section>
       )}
 
-      {/* Phase 7: What the System Learned */}
       {memory && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white font-mono flex items-center gap-2 uppercase tracking-wider">
-              <Brain className="w-4 h-4 text-violet-400" />
-              What the System Learned ({memory.total_episodes ?? 0} Stored Episodes)
+        <Card className="p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink-1 flex items-center gap-2">
+              <Brain className="w-4 h-4 text-ink-3" aria-hidden="true" />
+              <span>Incident Memory ({memory.total_episodes ?? 0} Stored Episodes)</span>
             </h2>
-            <span className="text-xs font-mono text-slate-400">
-              Human Feedback Records: {memory.total_feedback ?? 0}
+            <span className="text-xs text-ink-2 tabular-nums">
+              Feedback records: {memory.total_feedback ?? 0}
             </span>
           </div>
           {(memory.episodes || []).length === 0 ? (
-            <div className="text-xs font-mono text-slate-400">No closed incident episodes stored in memory yet.</div>
+            <p className="text-xs text-ink-2">No closed incident episodes stored in memory yet.</p>
           ) : (
             <div className="space-y-2">
               {memory.episodes.slice(0, 5).map((ep: any) => (
-                <div key={ep.id} className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono flex justify-between gap-4">
+                <div
+                  key={ep.id}
+                  className="p-3 rounded-card bg-sidebar border border-border text-xs flex flex-wrap justify-between gap-3"
+                >
                   <div>
-                    <span className="text-violet-300 font-bold">{ep.service_slug}</span>: {ep.root_cause}
+                    <span className="font-mono font-semibold text-ink-1">{ep.service_slug}</span>:{' '}
+                    <span className="text-ink-2">{ep.root_cause}</span>
                   </div>
-                  <span className="text-emerald-400 whitespace-nowrap">{ep.outcome} (weight {ep.feedback_score})</span>
+                  <Badge variant="ok">
+                    {ep.outcome} (weight {ep.feedback_score})
+                  </Badge>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </Card>
       )}
 
-      {/* Historical Investigation Executions */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl p-6 space-y-4">
-        <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider">
-          Recorded Investigation Executions ({investigations.length})
+      <Card className="p-6 space-y-4">
+        <h2 className="text-base font-semibold text-ink-1">
+          Recorded Investigations ({investigations.length})
         </h2>
-        <div className="space-y-3">
+        <div className="divide-y divide-border border border-border rounded-card">
           {investigations.map((inv) => (
-            <div key={inv.id} className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between text-xs font-mono">
+            <div
+              key={inv.id}
+              className="p-4 bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+            >
               <div>
-                <div className="flex items-center gap-3 mb-1">
-                  <span className="text-indigo-400 font-bold">Investigation #{inv.id}</span>
-                  <span className="text-white">Incident: {inv.incident_number}</span>
-                  <span className="text-slate-400">({inv.service_name})</span>
-                  <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-cyan-300">{inv.execution_mode || 'DETERMINISTIC_FALLBACK'}</span>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="font-mono font-semibold text-accent">Investigation #{inv.id}</span>
+                  <span className="font-mono text-ink-1">{inv.incident_number}</span>
+                  <span className="text-ink-2">({inv.service_name})</span>
+                  <Badge variant="neutral">
+                    {inv.execution_mode || 'DETERMINISTIC_FALLBACK'}
+                  </Badge>
                 </div>
-                <div className="text-[11px] text-slate-400 font-sans line-clamp-1">{inv.summary}</div>
+                <div className="text-ink-2 line-clamp-1">{inv.summary}</div>
               </div>
-              <div className="text-right">
-                <div className="text-emerald-400 font-bold">{(inv.confidence_score * 100).toFixed(0)}% Confidence</div>
-                <div className="text-[10px] text-slate-500">{loading ? '...' : new Date(inv.created_at).toLocaleTimeString()}</div>
+              <div className="text-left sm:text-right flex-shrink-0 tabular-nums">
+                <div className="text-semantic-ok font-semibold font-mono">
+                  {(inv.confidence_score * 100).toFixed(0)}% Confidence
+                </div>
+                <div className="text-ink-3 font-mono mt-0.5">
+                  {loading ? '...' : new Date(inv.created_at).toLocaleTimeString()}
+                </div>
               </div>
             </div>
           ))}
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

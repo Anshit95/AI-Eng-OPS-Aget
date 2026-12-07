@@ -1,11 +1,21 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Send, ChevronDown, ChevronRight, ShieldCheck, AlertTriangle,
-  ThumbsUp, ThumbsDown, Sparkles, Wrench, ArrowRight
+  AlertTriangle,
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  Send,
+  ShieldCheck,
+  ThumbsDown,
+  ThumbsUp,
+  Wrench,
 } from 'lucide-react';
 import { api, getCurrentUser } from '../services/api';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { Badge } from './ui/Badge';
+import { Button } from './ui/Button';
+import { Card } from './ui/Card';
 
 export interface DrishtiMessageUI {
   id?: number;
@@ -128,7 +138,10 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
               const copy = [...prev];
               const lastIdx = copy.length - 1;
               if (lastIdx >= 0 && copy[lastIdx].role === 'assistant') {
-                copy[lastIdx] = { ...copy[lastIdx], content: (copy[lastIdx].content || '') + piece };
+                copy[lastIdx] = {
+                  ...copy[lastIdx],
+                  content: (copy[lastIdx].content || '') + piece,
+                };
               }
               return copy;
             });
@@ -181,7 +194,11 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
     }
   };
 
-  const handleFeedback = async (msgIdx: number, messageId: number | undefined, rating: 1 | -1) => {
+  const handleFeedback = async (
+    msgIdx: number,
+    messageId: number | undefined,
+    rating: 1 | -1
+  ) => {
     if (!messageId) return;
     try {
       await api.sendDrishtiFeedback(messageId, rating);
@@ -194,65 +211,78 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-950/95 text-slate-100 rounded-2xl overflow-hidden border border-teal-400/25 shadow-glow-drishti">
-      {/* Header with Drishti Indigo -> Teal Theme */}
-      <div
-        className="px-4 py-3 flex items-center justify-between border-b border-white/10"
-        style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #0f766e 100%)' }}
-      >
+    <Card className="flex flex-col h-full overflow-hidden">
+      {/* Header */}
+      <div className="px-4 py-3 bg-sidebar border-b border-border flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <img src="/drishti-icon.svg" alt="Drishti" className="w-9 h-9 rounded-xl shadow-md" />
+          <img src="/drishti-icon.svg" alt="" className="w-8 h-8 rounded-md" aria-hidden="true" />
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-white tracking-wide">Drishti</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-black/30 text-teal-200 border border-teal-300/30">
-                {status?.execution_mode === 'LIVE_GENAI' ? 'Gemini Grounded' : 'Limited Mode (No LLM)'}
-              </span>
+              <span className="font-semibold text-sm text-ink-1">Drishti</span>
+              <Badge variant={status?.execution_mode === 'LIVE_GENAI' ? 'accent' : 'neutral'}>
+                {status?.execution_mode === 'LIVE_GENAI'
+                  ? 'Gemini Grounded'
+                  : 'Limited Mode (No LLM)'}
+              </Badge>
             </div>
-            <div className="text-[11px] text-teal-200/90 font-mono">
-              Sees the incident, proves the cause
-            </div>
+            <div className="text-xs text-ink-2">Sees the incident, proves the cause</div>
           </div>
         </div>
 
-        <div className="text-right font-mono text-[10px] text-teal-100/80 hidden sm:block">
+        <div className="text-right font-mono text-xs text-ink-2 tabular-nums hidden sm:block">
           <div>Role: {user?.role || 'Engineer'}</div>
-          {status && <div>{status.user_total_tokens || 0} tok • ${(status.user_total_cost_usd || 0).toFixed(4)}</div>}
+          {status && (
+            <div className="text-ink-3">
+              {status.user_total_tokens || 0} tok · $
+              {(status.user_total_cost_usd || 0).toFixed(4)}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Honest AI Disclaimer + Pre-Scoped Route Context */}
-      <div className="px-4 py-1.5 bg-slate-900/90 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono">
-        <span className="text-amber-300/90 flex items-center gap-1">
-          <AlertTriangle className="w-3 h-3" />
-          AI-generated, verify before acting • Built on Gemini + Project Tools (not custom-trained)
+      {/* Verification Notice + Pre-Scoped Context */}
+      <div className="px-4 py-2 bg-semantic-warning-bg border-b border-semantic-warning-border flex flex-wrap items-center justify-between gap-2 text-xs text-semantic-warning">
+        <span className="flex items-center gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+          <span>
+            AI-generated, verify before acting · Built on Gemini + Project Tools (not custom-trained)
+          </span>
         </span>
         {(contextServiceSlug || contextIncidentId) && (
-          <span className="px-2 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-400/30">
-            Context: {contextIncidentId ? `Incident #${contextIncidentId}` : ''} {contextServiceSlug || ''}
-          </span>
+          <Badge variant="accent">
+            Context: {contextIncidentId ? `Incident #${contextIncidentId}` : ''}{' '}
+            {contextServiceSlug || ''}
+          </Badge>
         )}
       </div>
 
       {/* Chat Messages Area */}
       <div className={`flex-1 overflow-y-auto p-4 space-y-4 ${compact ? 'max-h-[420px]' : ''}`}>
         {messages.length === 0 && (
-          <div className="py-6 text-center space-y-4">
-            <img src="/drishti-icon.svg" alt="Drishti" className="w-12 h-12 mx-auto rounded-2xl opacity-90" />
+          <div className="py-8 text-center space-y-4">
+            <img
+              src="/drishti-icon.svg"
+              alt=""
+              className="w-10 h-10 mx-auto rounded-card"
+              aria-hidden="true"
+            />
             <div className="space-y-1">
-              <div className="text-sm font-semibold text-white">Ask Drishti about incidents, telemetry, or this platform</div>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Every claim cites verified tool IDs or documentation sections. If data is missing, Drishti says so.
+              <div className="text-base font-semibold text-ink-1">
+                Ask Drishti about incidents, telemetry, or this platform
+              </div>
+              <p className="text-xs text-ink-2 max-w-md mx-auto">
+                Every claim cites verified tool IDs or documentation sections. If data is missing,
+                Drishti says so.
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-2 pt-2">
               {SUGGESTED_PROMPTS.map((sp) => (
                 <button
                   key={sp}
+                  type="button"
                   onClick={() => sendQuestion(sp)}
-                  className="px-3 py-1.5 rounded-full bg-slate-900 hover:bg-teal-950/70 text-[11px] font-mono text-teal-200 border border-teal-400/25 transition flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-full bg-surface hover:bg-subtle text-xs text-ink-1 border border-border transition-colors"
                 >
-                  <Sparkles className="w-3 h-3 text-teal-300" />
                   {sp}
                 </button>
               ))}
@@ -263,67 +293,105 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
         {messages.map((m, idx) => {
           const isUser = m.role === 'user';
           const isExpanded = !!expandedEvidence[idx];
-          const hasEvidencePanel = !isUser && ((m.tools_called && m.tools_called.length > 0) || (m.citations && m.citations.length > 0) || m.verifier_result);
+          const hasEvidencePanel =
+            !isUser &&
+            ((m.tools_called && m.tools_called.length > 0) ||
+              (m.citations && m.citations.length > 0) ||
+              m.verifier_result);
 
           return (
             <div key={idx} className={`flex gap-3 ${isUser ? 'justify-end' : 'justify-start'}`}>
               {!isUser && (
-                <img src="/drishti-icon.svg" alt="Drishti" className="w-7 h-7 rounded-lg flex-shrink-0 mt-0.5" />
+                <img
+                  src="/drishti-icon.svg"
+                  alt=""
+                  className="w-7 h-7 rounded-md flex-shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
               )}
 
               <div
-                className={`max-w-[88%] rounded-2xl px-4 py-3 space-y-2 ${
+                className={`max-w-[88%] rounded-card px-4 py-3 space-y-2 border ${
                   isUser
-                    ? 'bg-indigo-900/70 border border-indigo-400/30 text-white text-xs'
-                    : 'bg-slate-900/90 border border-white/10'
+                    ? 'bg-accent-tint border-[#C7D7EB] text-ink-1 text-sm'
+                    : 'bg-surface border-border text-ink-1'
                 }`}
               >
                 {isUser ? (
                   <div>{m.content}</div>
                 ) : (
                   <>
-                    <MarkdownRenderer content={m.content || (streaming && idx === messages.length - 1 ? 'Inspecting tools & verifying evidence...' : '')} />
+                    <MarkdownRenderer
+                      content={
+                        m.content ||
+                        (streaming && idx === messages.length - 1
+                          ? 'Inspecting tools & verifying evidence...'
+                          : '')
+                      }
+                    />
 
-                    {/* Action Proposal Card (never auto-executes) */}
+                    {/* Action Proposal Card */}
                     {m.proposed_action && m.proposed_action.action_id && (
-                      <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex items-center justify-between gap-2 text-[11px] font-mono">
-                        <span className="text-emerald-300">
-                          Queued Action #{m.proposed_action.action_id}: {m.proposed_action.action_type} → {m.proposed_action.target_resource} (PENDING_APPROVAL)
+                      <div className="p-3 rounded-card bg-sidebar border border-border flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-mono text-ink-1">
+                          Queued Action #{m.proposed_action.action_id}:{' '}
+                          {m.proposed_action.action_type} → {m.proposed_action.target_resource}{' '}
+                          (PENDING_APPROVAL)
                         </span>
-                        <Link to="/approvals" className="text-teal-300 hover:underline flex items-center gap-1 whitespace-nowrap">
-                          Approval Queue <ArrowRight className="w-3 h-3" />
+                        <Link
+                          to="/approvals"
+                          className="text-accent font-medium hover:underline inline-flex items-center gap-1 whitespace-nowrap"
+                        >
+                          <span>Approval Queue</span>
+                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                         </Link>
                       </div>
                     )}
 
                     {/* Collapsible Evidence & Verifier Accordion */}
                     {hasEvidencePanel && (
-                      <div className="pt-1 border-t border-white/10">
+                      <div className="pt-2 border-t border-border">
                         <button
-                          onClick={() => setExpandedEvidence((p) => ({ ...p, [idx]: !p[idx] }))}
-                          className="w-full flex items-center justify-between text-[11px] font-mono text-teal-300 hover:text-teal-200 py-1"
+                          type="button"
+                          onClick={() =>
+                            setExpandedEvidence((p) => ({ ...p, [idx]: !p[idx] }))
+                          }
+                          className="w-full flex items-center justify-between text-xs font-medium text-ink-2 hover:text-ink-1 py-1"
                         >
                           <span className="flex items-center gap-1.5">
-                            {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                            Evidence ({m.citations?.length || 0}) • Tools ({m.tools_called?.length || 0})
+                            {isExpanded ? (
+                              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            <span>
+                              Evidence ({m.citations?.length || 0}) · Tools (
+                              {m.tools_called?.length || 0})
+                            </span>
                           </span>
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] ${
-                            m.verifier_result?.passed ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
-                          }`}>
-                            {m.verifier_result?.passed ? 'VERIFIER PASSED' : `UNSUPPORTED ${((m.verifier_result?.unsupported_claim_rate || 0) * 100).toFixed(0)}%`}
-                          </span>
+                          <Badge variant={m.verifier_result?.passed ? 'ok' : 'warning'}>
+                            {m.verifier_result?.passed
+                              ? 'Verifier passed'
+                              : `Unsupported ${(
+                                  (m.verifier_result?.unsupported_claim_rate || 0) * 100
+                                ).toFixed(0)}%`}
+                          </Badge>
                         </button>
 
                         {isExpanded && (
-                          <div className="mt-2 p-2.5 rounded-xl bg-slate-950 border border-white/10 space-y-2 text-[11px] font-mono">
+                          <div className="mt-2 p-3 rounded-card bg-sidebar border border-border space-y-2.5 text-xs">
                             {m.tools_called && m.tools_called.length > 0 && (
                               <div>
-                                <div className="text-[10px] text-slate-400 uppercase mb-1 flex items-center gap-1">
-                                  <Wrench className="w-3 h-3 text-teal-300" /> Tools Called
+                                <div className="text-xs font-medium text-ink-2 mb-1 flex items-center gap-1">
+                                  <Wrench className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+                                  <span>Tools Called</span>
                                 </div>
                                 <div className="flex flex-wrap gap-1.5">
                                   {m.tools_called.map((tc: any, tIdx: number) => (
-                                    <span key={tIdx} className="px-2 py-0.5 rounded bg-slate-900 border border-white/10 text-slate-300">
+                                    <span
+                                      key={tIdx}
+                                      className="px-2 py-0.5 rounded bg-surface border border-border font-mono text-ink-1"
+                                    >
                                       {tc.tool} → {tc.evidence_id || tc.status}
                                     </span>
                                   ))}
@@ -333,23 +401,35 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
 
                             {m.citations && m.citations.length > 0 && (
                               <div className="space-y-1">
-                                <div className="text-[10px] text-slate-400 uppercase">Citations</div>
+                                <div className="text-xs font-medium text-ink-2">Citations</div>
                                 {m.citations.map((c: any, cIdx: number) => (
-                                  <div key={cIdx} className="text-[10px] text-slate-300 bg-slate-900/70 p-1.5 rounded">
-                                    <span className="text-teal-300 font-bold">[{c.evidence_id}]</span> {c.reference}: {c.finding}
+                                  <div
+                                    key={cIdx}
+                                    className="text-xs text-ink-1 bg-surface border border-border p-2 rounded-card"
+                                  >
+                                    <span className="font-mono text-accent font-semibold">
+                                      [{c.evidence_id}]
+                                    </span>{' '}
+                                    {c.reference}: {c.finding}
                                   </div>
                                 ))}
                               </div>
                             )}
 
                             {m.verifier_result && (
-                              <div className="text-[10px] text-slate-400 flex flex-wrap justify-between gap-2 pt-1 border-t border-white/5">
+                              <div className="text-xs text-ink-2 font-mono flex flex-wrap justify-between gap-2 pt-2 border-t border-border tabular-nums">
                                 <span className="flex items-center gap-1">
-                                  <ShieldCheck className="w-3 h-3 text-emerald-400" />
-                                  Mode: {m.execution_mode} ({m.model_used})
+                                  <ShieldCheck
+                                    className="w-3.5 h-3.5 text-semantic-ok"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    Mode: {m.execution_mode} ({m.model_used})
+                                  </span>
                                 </span>
                                 <span>
-                                  Tokens: {(m.tokens_in || 0) + (m.tokens_out || 0)} • Cost: ${(m.cost_usd || 0).toFixed(4)} • {m.latency_ms || 0}ms
+                                  Tokens: {(m.tokens_in || 0) + (m.tokens_out || 0)} · Cost: $
+                                  {(m.cost_usd || 0).toFixed(4)} · {m.latency_ms || 0}ms
                                 </span>
                               </div>
                             )}
@@ -358,20 +438,30 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
                       </div>
                     )}
 
-                    {/* Thumbs up / down Feedback */}
+                    {/* Feedback Buttons */}
                     {m.id && (
                       <div className="flex items-center justify-end gap-1.5 pt-1">
                         <button
+                          type="button"
                           onClick={() => handleFeedback(idx, m.id, 1)}
-                          title="Helpful & grounded"
-                          className={`p-1 rounded hover:bg-emerald-500/20 transition ${m.feedback === 1 ? 'text-emerald-400 bg-emerald-500/20' : 'text-slate-500'}`}
+                          aria-label="Mark answer helpful"
+                          className={`p-1.5 rounded hover:bg-subtle transition-colors ${
+                            m.feedback === 1
+                              ? 'text-semantic-ok bg-semantic-ok-bg'
+                              : 'text-ink-3'
+                          }`}
                         >
                           <ThumbsUp className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleFeedback(idx, m.id, -1)}
-                          title="Inaccurate or missing context"
-                          className={`p-1 rounded hover:bg-rose-500/20 transition ${m.feedback === -1 ? 'text-rose-400 bg-rose-500/20' : 'text-slate-500'}`}
+                          aria-label="Mark answer inaccurate"
+                          className={`p-1.5 rounded hover:bg-subtle transition-colors ${
+                            m.feedback === -1
+                              ? 'text-semantic-critical bg-semantic-critical-bg'
+                              : 'text-ink-3'
+                          }`}
                         >
                           <ThumbsDown className="w-3.5 h-3.5" />
                         </button>
@@ -385,7 +475,7 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
         })}
 
         {streaming && liveTools.length > 0 && (
-          <div className="text-[11px] font-mono text-teal-300 px-3 py-1.5 rounded-xl bg-teal-950/30 border border-teal-400/20">
+          <div className="text-xs font-mono text-ink-2 px-3 py-2 rounded-card bg-sidebar border border-border">
             Running tools: {liveTools.map((t) => t.tool).join(' → ')}
           </div>
         )}
@@ -394,13 +484,14 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
 
       {/* Quick Suggested Chips when chat already started */}
       {messages.length > 0 && !compact && (
-        <div className="px-4 py-1.5 border-t border-white/5 flex gap-2 overflow-x-auto">
+        <div className="px-4 py-2 border-t border-border bg-sidebar flex gap-2 overflow-x-auto">
           {SUGGESTED_PROMPTS.map((sp) => (
             <button
               key={sp}
+              type="button"
               onClick={() => sendQuestion(sp)}
               disabled={streaming}
-              className="px-2.5 py-1 rounded-full bg-slate-900 hover:bg-teal-950/60 text-[10px] font-mono text-slate-300 border border-white/10 whitespace-nowrap"
+              className="px-2.5 py-1 rounded-full bg-surface hover:bg-subtle text-xs text-ink-2 hover:text-ink-1 border border-border whitespace-nowrap"
             >
               {sp}
             </button>
@@ -414,26 +505,25 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
           e.preventDefault();
           sendQuestion(input);
         }}
-        className="p-3 border-t border-white/10 bg-slate-900/90 flex gap-2"
+        className="p-3 border-t border-border bg-surface flex gap-2"
       >
+        <label htmlFor="drishti-chat-input" className="sr-only">
+          Ask Drishti a question
+        </label>
         <input
+          id="drishti-chat-input"
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           disabled={streaming}
           placeholder="Ask Drishti about incidents, telemetry, security, or how to use this app..."
-          className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-white/10 text-xs text-slate-100 font-mono focus:outline-none focus:border-teal-400"
+          className="flex-1 px-3 py-2 rounded-card bg-surface border border-border text-sm text-ink-1 placeholder-ink-3 focus:outline-none focus:border-accent"
         />
-        <button
-          type="submit"
-          disabled={streaming || !input.trim()}
-          className="px-4 py-2 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5 transition disabled:opacity-50"
-          style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #0f766e 100%)' }}
-        >
-          <Send className="w-3.5 h-3.5 text-teal-300" />
+        <Button type="submit" variant="primary" disabled={streaming || !input.trim()}>
+          <Send className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{streaming ? '...' : 'Ask'}</span>
-        </button>
+        </Button>
       </form>
-    </div>
+    </Card>
   );
 };

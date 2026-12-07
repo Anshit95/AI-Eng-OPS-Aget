@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { Download, Printer, Save, Sparkles } from 'lucide-react';
 import { api } from '../services/api';
 import { Investigation } from '../types';
-import { FileText, Printer, Download, Sparkles, Save } from 'lucide-react';
+import { Badge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
 
 export const Reports: React.FC = () => {
   const [investigations, setInvestigations] = useState<Investigation[]>([]);
@@ -13,7 +18,8 @@ export const Reports: React.FC = () => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    api.getInvestigations()
+    api
+      .getInvestigations()
       .then((data) => {
         setInvestigations(data);
         if (data.length > 0) setSelected(data[0]);
@@ -40,7 +46,11 @@ export const Reports: React.FC = () => {
     if (!postmortem?.postmortem_id) return;
     setSaving(true);
     try {
-      await api.editPostmortem(postmortem.postmortem_id, markdownDraft, 'Engineer postmortem edit');
+      await api.editPostmortem(
+        postmortem.postmortem_id,
+        markdownDraft,
+        'Engineer postmortem edit'
+      );
       setStatusMsg('Engineer edits saved and recorded as feedback.');
     } catch (e: any) {
       alert('Failed to save edits: ' + e.message);
@@ -50,7 +60,8 @@ export const Reports: React.FC = () => {
   };
 
   const handleDownloadMarkdown = () => {
-    const content = markdownDraft || `# Incident ${selected?.incident_number}\n\n${selected?.summary || ''}`;
+    const content =
+      markdownDraft || `# Incident ${selected?.incident_number}\n\n${selected?.summary || ''}`;
     const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -61,114 +72,131 @@ export const Reports: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-            <FileText className="w-6 h-6 text-indigo-400" />
-            Grounded Postmortems &amp; Investigation Reports
-          </h1>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
-            Evidence-cited Markdown postmortems verified against tool outputs, editable with engineer feedback
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {selected && (
-            <button
-              onClick={handleGeneratePostmortem}
-              disabled={generating}
-              className="flex items-center gap-2 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-mono transition disabled:opacity-50"
-            >
-              <Sparkles className="w-4 h-4" />
-              {generating ? 'Generating...' : 'Generate Cited Markdown'}
-            </button>
-          )}
-          <button
-            onClick={handleDownloadMarkdown}
-            className="flex items-center gap-2 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-mono transition"
-          >
-            <Download className="w-4 h-4" /> Export .md
-          </button>
-          <button
-            onClick={() => window.print()}
-            className="flex items-center gap-2 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-mono transition"
-          >
-            <Printer className="w-4 h-4" /> Print PDF
-          </button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Postmortems & Investigation Reports"
+        description="Evidence-cited Markdown postmortems verified against tool outputs and editable with engineer feedback."
+        actions={
+          <>
+            {selected && (
+              <Button
+                variant="primary"
+                size="md"
+                onClick={handleGeneratePostmortem}
+                disabled={generating}
+              >
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                <span>{generating ? 'Generating...' : 'Generate cited markdown'}</span>
+              </Button>
+            )}
+            <Button variant="secondary" size="md" onClick={handleDownloadMarkdown}>
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>Export .md</span>
+            </Button>
+            <Button variant="secondary" size="md" onClick={() => window.print()}>
+              <Printer className="w-4 h-4" aria-hidden="true" />
+              <span>Print</span>
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Report Selector */}
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-          <div className="text-xs font-mono text-slate-400 uppercase tracking-wider mb-2">Available Investigations</div>
-          {investigations.map((inv) => (
-            <div
-              key={inv.id}
-              onClick={() => { setSelected(inv); setPostmortem(null); setMarkdownDraft(''); setStatusMsg(null); }}
-              className={`p-3 rounded-xl border cursor-pointer transition text-xs font-mono ${
-                selected?.id === inv.id ? 'bg-indigo-600/20 border-indigo-500/40 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <div className="font-bold">{inv.incident_number} ({inv.service_name})</div>
-              <div className="text-[10px] text-slate-500 mt-1">{new Date(inv.created_at).toLocaleDateString()}</div>
-            </div>
-          ))}
-        </div>
+        <Card className="p-4 space-y-2 h-fit">
+          <h2 className="text-sm font-semibold text-ink-1 px-1 pb-2 border-b border-border">
+            Available Investigations
+          </h2>
+          {investigations.length === 0 && (
+            <p className="text-xs text-ink-2 py-4 text-center">No investigations recorded yet.</p>
+          )}
+          <div className="space-y-1.5 pt-1">
+            {investigations.map((inv) => (
+              <button
+                key={inv.id}
+                type="button"
+                onClick={() => {
+                  setSelected(inv);
+                  setPostmortem(null);
+                  setMarkdownDraft('');
+                  setStatusMsg(null);
+                }}
+                className={`w-full text-left p-3 rounded-card border transition-colors text-xs ${
+                  selected?.id === inv.id
+                    ? 'bg-accent-tint border-[#C7D7EB] text-ink-1'
+                    : 'bg-surface border-border text-ink-2 hover:bg-sidebar hover:text-ink-1'
+                }`}
+              >
+                <div className="font-mono font-semibold text-ink-1">
+                  {inv.incident_number} ({inv.service_name})
+                </div>
+                <div className="text-xs font-mono text-ink-3 mt-1 tabular-nums">
+                  {new Date(inv.created_at).toLocaleDateString()}
+                </div>
+              </button>
+            ))}
+          </div>
+        </Card>
 
-        {/* Selected Report Document Viewer */}
-        {selected && (
-          <div className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-8 space-y-6 shadow-2xl">
-            <div className="border-b border-slate-800 pb-4">
-              <div className="text-xs font-mono text-indigo-400 uppercase">Incident Postmortem Report</div>
-              <h2 className="text-xl font-bold text-white mt-1">Incident {selected.incident_number}: {selected.service_name}</h2>
-              <div className="text-xs font-mono text-slate-400 mt-1">
-                Mode: {selected.execution_mode || 'DETERMINISTIC_FALLBACK'} • Calibrated Confidence: {(selected.confidence_score * 100).toFixed(0)}%
+        {selected ? (
+          <Card className="lg:col-span-2 p-6 sm:p-8 space-y-6">
+            <div className="border-b border-border pb-4">
+              <div className="text-xs font-medium text-accent">Incident Postmortem Report</div>
+              <h2 className="text-xl font-semibold text-ink-1 mt-1">
+                Incident {selected.incident_number}: {selected.service_name}
+              </h2>
+              <div className="text-xs font-mono text-ink-2 mt-1 tabular-nums">
+                Mode: {selected.execution_mode || 'DETERMINISTIC_FALLBACK'} · Calibrated
+                Confidence: {(selected.confidence_score * 100).toFixed(0)}%
               </div>
             </div>
 
             {postmortem && (
-              <div className="space-y-3 p-4 rounded-xl bg-slate-950 border border-indigo-500/30">
-                <div className="flex items-center justify-between text-xs font-mono">
-                  <span className={postmortem.verifier_passed ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
-                    Verifier: {postmortem.verifier_passed ? 'ALL SENTENCES EVIDENCE-GROUNDED' : `Unsupported rate ${(postmortem.unsupported_claim_rate * 100).toFixed(0)}%`}
-                  </span>
-                  <button
-                    onClick={handleSaveEdits}
-                    disabled={saving}
-                    className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs"
-                  >
-                    <Save className="w-3.5 h-3.5" /> Save Edits as Feedback
-                  </button>
+              <div className="space-y-3 p-4 rounded-card bg-sidebar border border-border">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <Badge variant={postmortem.verifier_passed ? 'ok' : 'warning'}>
+                    {postmortem.verifier_passed
+                      ? 'All sentences evidence-grounded'
+                      : `Unsupported rate ${(postmortem.unsupported_claim_rate * 100).toFixed(0)}%`}
+                  </Badge>
+                  <Button variant="primary" size="sm" onClick={handleSaveEdits} disabled={saving}>
+                    <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{saving ? 'Saving...' : 'Save edits as feedback'}</span>
+                  </Button>
                 </div>
-                {statusMsg && <div className="text-xs font-mono text-emerald-400">{statusMsg}</div>}
+                {statusMsg && (
+                  <div className="text-xs text-semantic-ok font-medium">{statusMsg}</div>
+                )}
+                <label htmlFor="postmortem-markdown-editor" className="sr-only">
+                  Postmortem Markdown Draft
+                </label>
                 <textarea
+                  id="postmortem-markdown-editor"
                   value={markdownDraft}
                   onChange={(e) => setMarkdownDraft(e.target.value)}
                   rows={12}
-                  className="w-full p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full p-3 rounded-card bg-surface border border-border text-xs font-mono text-ink-1 focus:outline-none focus:border-accent"
                 />
               </div>
             )}
 
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-slate-300 font-mono uppercase tracking-wider">1. Executive Summary</h3>
-              <p className="text-xs text-slate-300 leading-relaxed font-sans p-4 rounded-xl bg-slate-950 border border-slate-800">
+              <h3 className="text-sm font-semibold text-ink-1">1. Executive Summary</h3>
+              <p className="text-sm text-ink-1 leading-relaxed p-4 rounded-card bg-sidebar border border-border">
                 {selected.summary}
               </p>
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-slate-300 font-mono uppercase tracking-wider">2. Root Cause Analysis</h3>
+              <h3 className="text-sm font-semibold text-ink-1">2. Root Cause Analysis</h3>
               <div className="space-y-3">
                 {selected.root_cause_hypotheses.map((h, i) => (
-                  <div key={i} className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs">
-                    <div className="font-bold text-white mb-1">Rank #{h.rank}: {h.title}</div>
-                    <div className="text-slate-400 font-sans mb-2">{h.description}</div>
+                  <div key={i} className="p-4 rounded-card bg-sidebar border border-border text-xs">
+                    <div className="font-semibold text-ink-1 mb-1">
+                      Rank #{h.rank}: {h.title}
+                    </div>
+                    <p className="text-ink-2 mb-2">{h.description}</p>
                     {h.evidence_ids && (
-                      <div className="text-[11px] text-indigo-300 font-mono">
+                      <div className="text-xs text-accent font-mono">
                         Cited evidence_ids: {h.evidence_ids.join(', ')}
                       </div>
                     )}
@@ -178,16 +206,28 @@ export const Reports: React.FC = () => {
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-xs font-bold text-slate-300 font-mono uppercase tracking-wider">3. Supporting Evidence Records</h3>
-              <div className="space-y-2 text-xs font-mono">
+              <h3 className="text-sm font-semibold text-ink-1">3. Supporting Evidence Records</h3>
+              <div className="space-y-2 text-xs">
                 {selected.evidence_citations.map((c, i) => (
-                  <div key={i} className="p-3 rounded-lg bg-slate-950 border border-slate-800 flex justify-between gap-4">
-                    <span className="text-indigo-400 font-bold whitespace-nowrap">[{c.evidence_id || c.source_type}]</span>
-                    <span className="text-slate-300 truncate">{c.finding}</span>
+                  <div
+                    key={i}
+                    className="p-3 rounded-card bg-sidebar border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <span className="font-mono text-accent font-semibold whitespace-nowrap">
+                      [{c.evidence_id || c.source_type}]
+                    </span>
+                    <span className="text-ink-1 truncate">{c.finding}</span>
                   </div>
                 ))}
               </div>
             </div>
+          </Card>
+        ) : (
+          <div className="lg:col-span-2">
+            <EmptyState
+              title="Select an investigation"
+              description="Choose an investigation from the left panel to view or export its postmortem."
+            />
           </div>
         )}
       </div>

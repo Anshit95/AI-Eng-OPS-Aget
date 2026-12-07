@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { MessageSquarePlus, History, Server, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, History, MessageSquarePlus, Server } from 'lucide-react';
 import { api } from '../services/api';
 import { DrishtiChatView, DrishtiMessageUI } from '../components/DrishtiChatView';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { PageHeader } from '../components/ui/PageHeader';
 
 export const AskDrishti: React.FC = () => {
   const [conversations, setConversations] = useState<any[]>([]);
   const [selectedConvId, setSelectedConvId] = useState<number | null>(null);
-  const [selectedMessages, setSelectedMessages] = useState<DrishtiMessageUI[] | undefined>(undefined);
+  const [selectedMessages, setSelectedMessages] = useState<DrishtiMessageUI[] | undefined>(
+    undefined
+  );
   const [resetNonce, setResetNonce] = useState(0);
   const [services, setServices] = useState<any[]>([]);
   const [incidents, setIncidents] = useState<any[]>([]);
@@ -14,7 +19,8 @@ export const AskDrishti: React.FC = () => {
   const [contextIncidentId, setContextIncidentId] = useState<string>('');
 
   const loadConversations = () => {
-    api.getDrishtiConversations()
+    api
+      .getDrishtiConversations()
       .then((data) => setConversations(data || []))
       .catch(console.error);
   };
@@ -39,94 +45,115 @@ export const AskDrishti: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto h-[calc(100vh-8.5rem)] flex flex-col lg:flex-row gap-5">
-      {/* Persisted Conversations Sidebar */}
-      <div className="w-full lg:w-72 flex-shrink-0 bg-slate-900/90 border border-white/10 rounded-2xl p-4 flex flex-col gap-3">
-        <button
-          onClick={handleNewChat}
-          className="w-full py-2.5 px-3 rounded-xl text-xs font-semibold text-white flex items-center justify-center gap-2 border border-teal-300/30 shadow-glow-drishti"
-          style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #0f766e 100%)' }}
-        >
-          <MessageSquarePlus className="w-4 h-4 text-teal-300" />
-          New Drishti Conversation
-        </button>
+    <div className="space-y-5">
+      <PageHeader
+        title="Ask Drishti"
+        description="Read-only operational copilot grounded in project telemetry, deployments, security findings, and docs."
+      />
 
-        {/* Context Scoper */}
-        <div className="p-3 rounded-xl bg-slate-950/80 border border-white/10 space-y-2 text-[11px] font-mono">
-          <div className="text-[10px] text-teal-300 uppercase tracking-wider">Scope Context (Optional)</div>
-          <label className="block">
-            <span className="text-slate-400 flex items-center gap-1 mb-1"><Server className="w-3 h-3" /> Service</span>
-            <select
-              value={contextServiceSlug}
-              onChange={(e) => setContextServiceSlug(e.target.value)}
-              className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-slate-200"
-            >
-              <option value="">All services</option>
-              {services.map((s) => (
-                <option key={s.id} value={s.slug}>{s.slug}</option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-slate-400 flex items-center gap-1 mb-1"><AlertTriangle className="w-3 h-3" /> Incident</span>
-            <select
-              value={contextIncidentId}
-              onChange={(e) => setContextIncidentId(e.target.value)}
-              className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-white/10 text-slate-200"
-            >
-              <option value="">Any / none</option>
-              {incidents.map((inc) => (
-                <option key={inc.id} value={inc.id}>
-                  [{inc.severity}] {inc.incident_number}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+      <div className="min-h-[600px] lg:h-[calc(100vh-13.5rem)] flex flex-col lg:flex-row gap-5">
+        {/* Persisted Conversations Sidebar */}
+        <Card className="w-full lg:w-72 flex-shrink-0 p-4 flex flex-col gap-3">
+          <Button variant="primary" size="md" onClick={handleNewChat} className="w-full">
+            <MessageSquarePlus className="w-4 h-4" aria-hidden="true" />
+            <span>New conversation</span>
+          </Button>
 
-        {/* History List */}
-        <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-          <div className="text-[10px] font-mono text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mb-1">
-            <History className="w-3 h-3" /> Saved Sessions ({conversations.length})
-          </div>
-          {conversations.length === 0 && (
-            <div className="text-[11px] font-mono text-slate-500 py-4 text-center">
-              No saved sessions yet.
+          {/* Context Scoper */}
+          <div className="p-3 rounded-card bg-sidebar border border-border space-y-2.5 text-xs">
+            <div className="font-medium text-ink-1">Scope Context (Optional)</div>
+            <div>
+              <label
+                htmlFor="drishti-scope-service"
+                className="text-ink-2 flex items-center gap-1 mb-1"
+              >
+                <Server className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+                <span>Service</span>
+              </label>
+              <select
+                id="drishti-scope-service"
+                value={contextServiceSlug}
+                onChange={(e) => setContextServiceSlug(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-card bg-surface border border-border text-xs text-ink-1 focus:outline-none focus:border-accent"
+              >
+                <option value="">All services</option>
+                {services.map((s) => (
+                  <option key={s.id} value={s.slug}>
+                    {s.slug}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
-          {conversations.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => handleSelectConv(c)}
-              className={`w-full text-left p-2.5 rounded-xl border text-xs transition ${
-                selectedConvId === c.id
-                  ? 'bg-teal-950/50 border-teal-400/40 text-white'
-                  : 'bg-slate-950/60 border-white/5 text-slate-300 hover:border-white/15'
-              }`}
-            >
-              <div className="font-medium truncate">{c.title}</div>
-              <div className="text-[10px] font-mono text-slate-400 mt-1 flex justify-between">
-                <span>{c.message_count} msgs • {c.mode_last_used}</span>
-                <span>${Number(c.total_cost_usd || 0).toFixed(4)}</span>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
+            <div>
+              <label
+                htmlFor="drishti-scope-incident"
+                className="text-ink-2 flex items-center gap-1 mb-1"
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+                <span>Incident</span>
+              </label>
+              <select
+                id="drishti-scope-incident"
+                value={contextIncidentId}
+                onChange={(e) => setContextIncidentId(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded-card bg-surface border border-border text-xs text-ink-1 focus:outline-none focus:border-accent"
+              >
+                <option value="">Any / none</option>
+                {incidents.map((inc) => (
+                  <option key={inc.id} value={inc.id}>
+                    [{inc.severity}] {inc.incident_number}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
-      {/* Main Drishti Chat Canvas */}
-      <div className="flex-1 min-h-0">
-        <DrishtiChatView
-          conversationId={selectedConvId}
-          initialMessages={selectedMessages}
-          resetNonce={resetNonce}
-          contextServiceSlug={contextServiceSlug || null}
-          contextIncidentId={contextIncidentId ? Number(contextIncidentId) : null}
-          onConversationCreated={(cid) => {
-            setSelectedConvId(cid);
-            loadConversations();
-          }}
-        />
+          {/* History List */}
+          <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
+            <div className="text-xs font-medium text-ink-2 flex items-center gap-1.5 mb-1.5">
+              <History className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+              <span>Saved Sessions ({conversations.length})</span>
+            </div>
+            {conversations.length === 0 && (
+              <div className="text-xs text-ink-3 py-4 text-center">No saved sessions yet.</div>
+            )}
+            {conversations.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => handleSelectConv(c)}
+                className={`w-full text-left p-2.5 rounded-card border text-xs transition-colors duration-150 ${
+                  selectedConvId === c.id
+                    ? 'bg-accent-tint border-[#C7D7EB] text-ink-1'
+                    : 'bg-surface border-border text-ink-2 hover:bg-sidebar hover:text-ink-1'
+                }`}
+              >
+                <div className="font-medium truncate text-ink-1">{c.title}</div>
+                <div className="text-xs font-mono text-ink-3 mt-1 flex justify-between tabular-nums">
+                  <span>
+                    {c.message_count} msgs · {c.mode_last_used}
+                  </span>
+                  <span>${Number(c.total_cost_usd || 0).toFixed(4)}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </Card>
+
+        {/* Main Drishti Chat Canvas */}
+        <div className="flex-1 min-h-0">
+          <DrishtiChatView
+            conversationId={selectedConvId}
+            initialMessages={selectedMessages}
+            resetNonce={resetNonce}
+            contextServiceSlug={contextServiceSlug || null}
+            contextIncidentId={contextIncidentId ? Number(contextIncidentId) : null}
+            onConversationCreated={(cid) => {
+              setSelectedConvId(cid);
+              loadConversations();
+            }}
+          />
+        </div>
       </div>
     </div>
   );

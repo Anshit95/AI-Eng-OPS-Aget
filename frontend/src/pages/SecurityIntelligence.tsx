@@ -1,11 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { api, getCurrentUser } from '../services/api';
-import { SecurityFinding, IAMEvent } from '../types';
-import { GlassCard } from '../components/GlassCard';
 import {
-  Shield, ShieldAlert, Key, RefreshCw, CheckCircle2,
-  AlertTriangle, Lock, Radio, Terminal, ExternalLink, Zap, Flame, UserX
+  AlertTriangle,
+  CheckCircle2,
+  Key,
+  Lock,
+  RefreshCw,
+  ShieldAlert,
+  UserX,
+  X,
 } from 'lucide-react';
+import { api, getCurrentUser } from '../services/api';
+import { IAMEvent, SecurityFinding } from '../types';
+import { Badge, BadgeVariant } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { PageHeader } from '../components/ui/PageHeader';
 
 export const SecurityIntelligence: React.FC = () => {
   const user = getCurrentUser();
@@ -15,12 +24,12 @@ export const SecurityIntelligence: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
-  // Triage state
   const [selectedCVE, setSelectedCVE] = useState<SecurityFinding | null>(null);
   const [triageNotes, setTriageNotes] = useState<string>('');
   const [triageStatus, setTriageStatus] = useState<string>('TRIAGED');
 
-  const isSecOpsOrAdmin = user?.role === 'Security Analyst' || user?.role === 'Administrator';
+  const isSecOpsOrAdmin =
+    user?.role === 'Security Analyst' || user?.role === 'Administrator';
 
   const loadData = async () => {
     setLoading(true);
@@ -28,7 +37,7 @@ export const SecurityIntelligence: React.FC = () => {
       const [fData, iamData, graphData] = await Promise.all([
         api.getSecurityFindings(),
         api.getIAMEvents(false),
-        api.getThreatGraph()
+        api.getThreatGraph(),
       ]);
       setFindings(fData);
       setIamEvents(iamData);
@@ -46,322 +55,339 @@ export const SecurityIntelligence: React.FC = () => {
 
   const handleQuarantine = async (serviceSlug: string) => {
     if (!isSecOpsOrAdmin) {
-      alert("Permission Denied: Only Security Analysts and Administrators can quarantine production workloads.");
+      alert(
+        'Permission Denied: Only Security Analysts and Administrators can quarantine production workloads.'
+      );
       return;
     }
     try {
       const res = await api.quarantineWorkload(
         serviceSlug,
-        "Zero-day runtime vulnerability CVE-2024-21626 detected in container runtime."
+        'Zero-day runtime vulnerability CVE-2024-21626 detected in container runtime.'
       );
-      setActionMessage(`✅ ${res.message}`);
+      setActionMessage(res.message);
       loadData();
       setTimeout(() => setActionMessage(null), 6000);
     } catch (e: any) {
-      alert("Quarantine error: " + e.message);
+      alert('Quarantine error: ' + e.message);
     }
   };
 
   const handleRevokeIAM = async (principal: string) => {
     if (!isSecOpsOrAdmin) {
-      alert("Permission Denied: Only Security Analysts and Administrators can revoke IAM credentials.");
+      alert(
+        'Permission Denied: Only Security Analysts and Administrators can revoke IAM credentials.'
+      );
       return;
     }
     try {
       const res = await api.revokeIdentity(
         principal,
-        "Suspicious cross-region AssumeRole event originating from untrusted external IP."
+        'Suspicious cross-region AssumeRole event originating from untrusted external IP.'
       );
-      setActionMessage(`🛡️ ${res.message}`);
+      setActionMessage(res.message);
       loadData();
       setTimeout(() => setActionMessage(null), 6000);
     } catch (e: any) {
-      alert("Revocation error: " + e.message);
+      alert('Revocation error: ' + e.message);
     }
   };
 
   const submitTriage = async () => {
     if (!selectedCVE) return;
     try {
-      await api.triageCVE(selectedCVE.cve_id, triageStatus, triageNotes || "Triage verified by SecOps analyst", false);
+      await api.triageCVE(
+        selectedCVE.cve_id,
+        triageStatus,
+        triageNotes || 'Triage verified by SecOps analyst',
+        false
+      );
       setSelectedCVE(null);
-      setActionMessage(`✅ Triage submitted for ${selectedCVE.cve_id}: ${triageStatus}`);
+      setActionMessage(`Triage submitted for ${selectedCVE.cve_id}: ${triageStatus}`);
       loadData();
       setTimeout(() => setActionMessage(null), 5000);
     } catch (e: any) {
-      alert("Triage error: " + e.message);
+      alert('Triage error: ' + e.message);
     }
   };
 
+  const severityVariant = (sev: SecurityFinding['severity']): BadgeVariant =>
+    sev === 'CRITICAL' ? 'critical' : sev === 'HIGH' ? 'warning' : 'neutral';
+
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {/* Top Banner / Role Notice */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
-              <Shield className="w-7 h-7 text-rose-400" />
-              SOC Threat Hunting & Intelligence Room
-            </h1>
-            <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 shadow-glow-rose">
-              SecOps Workspace
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
-            Vulnerability Blast Radius • IAM Attack Vector Forensics • Container Isolation
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
+    <div className="space-y-6">
+      <PageHeader
+        title="Security Intelligence"
+        description="Dependency vulnerability findings, IAM event forensics, and workload containment controls."
+        meta={<Badge variant="neutral">Role: {user?.role || 'Viewer'}</Badge>}
+        actions={
+          <Button
+            variant="secondary"
+            size="md"
             onClick={loadData}
-            className="p-2.5 bg-space-850 hover:bg-space-800 text-slate-300 rounded-xl transition border border-white/10"
-            title="Refresh Security Telemetry"
+            aria-label="Refresh security findings"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
-          </button>
-        </div>
-      </div>
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>Refresh</span>
+          </Button>
+        }
+      />
 
-      {/* Action Notification Toast */}
       {actionMessage && (
-        <div className="p-4 rounded-xl bg-space-850/90 border border-emerald-500/40 text-emerald-300 font-mono text-xs shadow-glow-emerald animate-fade-in flex items-center justify-between">
+        <div
+          role="status"
+          className="p-4 rounded-card bg-semantic-ok-bg border border-semantic-ok-border text-semantic-ok text-xs font-medium flex items-center justify-between gap-2"
+        >
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
             <span>{actionMessage}</span>
           </div>
-          <button onClick={() => setActionMessage(null)} className="text-slate-400 hover:text-white">✕</button>
+          <button
+            type="button"
+            onClick={() => setActionMessage(null)}
+            aria-label="Dismiss notification"
+            className="p-1 rounded hover:bg-surface"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* Security Analyst Role Capability Warning if not SecOps */}
       {!isSecOpsOrAdmin && (
-        <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-mono flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+        <Card className="p-4 bg-semantic-warning-bg border-semantic-warning-border text-semantic-warning text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
           <span>
-            You are logged in as <strong>{user?.role || 'Viewer'}</strong>. Threat containment actions (pod quarantine, credential revocation, CVE triage) require <strong>Security Analyst</strong> or <strong>Administrator</strong> privileges. Switch roles in the sidebar to test remediation controls.
+            Signed in as <strong>{user?.role || 'Viewer'}</strong>. Remediation actions (workload quarantine,
+            credential revocation, CVE triage) require <strong>Security Analyst</strong> or{' '}
+            <strong>Administrator</strong> privileges.
           </span>
-        </div>
+        </Card>
       )}
 
-      {/* Interactive Threat Graph & Attack Vector Visualizer */}
-      <GlassCard accent="rose" className="p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <Radio className="w-5 h-5 text-rose-400 animate-pulse" />
-            <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider">
-              Autonomous Attack Path & Blast Radius Graph
-            </h2>
-          </div>
-          <span className="text-[11px] font-mono text-cyan-400">
-            {threatGraph?.total_nodes || 0} Entities Correlated • {threatGraph?.total_edges || 0} Attack Vectors
+      {/* Attack Path Summary */}
+      <Card className="p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-ink-1">Attack Path &amp; Blast Radius</h2>
+          <span className="text-xs font-mono text-ink-2 tabular-nums">
+            {threatGraph?.total_nodes || 0} entities · {threatGraph?.total_edges || 0} correlated vectors
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Node: Threat Actor */}
-          <div className="p-4 rounded-xl bg-space-950/80 border border-rose-500/30 space-y-2">
-            <div className="text-[10px] font-mono uppercase text-rose-400 font-bold flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping" />
-              1. Identity Threat Vector
-            </div>
-            <div className="text-xs font-bold text-white font-mono">service-deployer@nexatech.internal</div>
-            <div className="text-[11px] text-slate-400 font-mono">
-              Source IP: <span className="text-rose-300">198.51.100.24</span> (External untrusted)
-            </div>
-            <div className="text-[10px] text-slate-400">
-              Anomalous cross-region IAM AssumeRole on <span className="text-white font-mono">ProductionDeployerRole</span> outside VPC boundary.
+          <div className="p-4 rounded-card bg-sidebar border border-border space-y-2 flex flex-col justify-between">
+            <div className="space-y-1.5">
+              <Badge variant="critical">1. Identity Vector</Badge>
+              <div className="text-xs font-semibold text-ink-1 font-mono pt-1">
+                service-deployer@nexatech.internal
+              </div>
+              <div className="text-xs text-ink-2 font-mono">Source IP: 198.51.100.24 (External)</div>
+              <p className="text-xs text-ink-2">
+                Cross-region IAM AssumeRole on <span className="font-mono text-ink-1">ProductionDeployerRole</span>{' '}
+                outside VPC boundary.
+              </p>
             </div>
             {isSecOpsOrAdmin && (
-              <button
-                onClick={() => handleRevokeIAM("service-deployer@nexatech.internal")}
-                className="mt-2 w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-rose-600/30 hover:bg-rose-600 text-rose-200 hover:text-white border border-rose-500/40 transition shadow-glow-rose flex items-center justify-center gap-1.5"
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => handleRevokeIAM('service-deployer@nexatech.internal')}
+                className="w-full mt-2"
               >
-                <UserX className="w-3.5 h-3.5" /> Revoke Identity Tokens
-              </button>
+                <UserX className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Revoke identity tokens</span>
+              </Button>
             )}
           </div>
 
-          {/* Node: Target Container & Vulnerability */}
-          <div className="p-4 rounded-xl bg-space-950/80 border border-amber-500/30 space-y-2">
-            <div className="text-[10px] font-mono uppercase text-amber-400 font-bold flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              2. Vulnerable Runtime
-            </div>
-            <div className="text-xs font-bold text-white font-mono">auth-service (runc v1.1.11)</div>
-            <div className="text-[11px] text-slate-400 font-mono">
-              CVE: <span className="text-amber-300 font-bold">CVE-2024-21626</span> (CVSS 8.6)
-            </div>
-            <div className="text-[10px] text-slate-400">
-              Container escape vulnerability via file descriptor leak in <span className="text-white font-mono">/proc/self/fd</span> allowing host filesystem overwrite.
+          <div className="p-4 rounded-card bg-sidebar border border-border space-y-2 flex flex-col justify-between">
+            <div className="space-y-1.5">
+              <Badge variant="warning">2. Vulnerable Runtime</Badge>
+              <div className="text-xs font-semibold text-ink-1 font-mono pt-1">
+                auth-service (runc v1.1.11)
+              </div>
+              <div className="text-xs text-ink-2 font-mono">CVE-2024-21626 (CVSS 8.6)</div>
+              <p className="text-xs text-ink-2">
+                Container escape via leaked descriptor in <span className="font-mono text-ink-1">/proc/self/fd</span>.
+              </p>
             </div>
             {isSecOpsOrAdmin && (
-              <button
-                onClick={() => handleQuarantine("auth-service")}
-                className="mt-2 w-full py-1.5 px-3 rounded-lg text-xs font-semibold bg-amber-600/30 hover:bg-amber-600 text-amber-200 hover:text-white border border-amber-500/40 transition shadow-glow-amber flex items-center justify-center gap-1.5"
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => handleQuarantine('auth-service')}
+                className="w-full mt-2"
               >
-                <Lock className="w-3.5 h-3.5" /> Quarantine Workload
-              </button>
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Quarantine workload</span>
+              </Button>
             )}
           </div>
 
-          {/* Node: Cluster Blast Radius */}
-          <div className="p-4 rounded-xl bg-space-950/80 border border-indigo-500/30 space-y-2">
-            <div className="text-[10px] font-mono uppercase text-indigo-400 font-bold flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 text-indigo-400" />
-              3. Blast Radius Assessment
+          <div className="p-4 rounded-card bg-sidebar border border-border space-y-2 flex flex-col justify-between">
+            <div className="space-y-1.5">
+              <Badge variant="accent">3. Blast Radius</Badge>
+              <div className="text-xs font-semibold text-ink-1 pt-1">Payments &amp; Token Mesh</div>
+              <div className="text-xs text-semantic-critical font-medium tabular-nums">
+                Tier-1 services exposed: 2
+              </div>
+              <p className="text-xs text-ink-2">
+                Potential exposure of database credentials and token signing material.
+              </p>
             </div>
-            <div className="text-xs font-bold text-white font-mono">Payments & Token Mesh</div>
-            <div className="text-[11px] text-slate-400 font-mono">
-              Tier-1 Services at Risk: <span className="text-rose-400 font-bold">2</span>
-            </div>
-            <div className="text-[10px] text-slate-400">
-              Correlated breach could grant host-level access to PostgreSQL connection secrets and transaction signing keys.
-            </div>
-            <div className="pt-2 text-[10px] font-mono text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> Network Egress Filter Enforced
+            <div className="pt-2 text-xs text-semantic-ok flex items-center gap-1.5 font-medium">
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Network egress filter active</span>
             </div>
           </div>
         </div>
-      </GlassCard>
+      </Card>
 
-      {/* CVE Catalog with Triage Action Desk */}
-      <GlassCard accent="cyan" className="p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-rose-400" />
-            <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider">
-              Active Dependency Vulnerability Matrix
-            </h2>
-          </div>
-          <span className="text-xs font-mono text-slate-400">{findings.length} findings cataloged</span>
+      {/* CVE Findings */}
+      <Card className="p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-ink-1">
+            Dependency Vulnerability Findings
+          </h2>
+          <span className="text-xs text-ink-2 tabular-nums">{findings.length} cataloged</span>
         </div>
 
-        <div className="space-y-3">
+        <div className="divide-y divide-border border border-border rounded-card">
           {findings.map((f) => (
             <div
               key={f.id}
-              className="p-4 rounded-xl bg-space-950/70 border border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-4 transition hover:border-cyan-500/30"
+              className="p-4 bg-surface flex flex-col md:flex-row md:items-center justify-between gap-4"
             >
               <div className="space-y-1">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono border ${
-                    f.severity === 'CRITICAL' ? 'bg-rose-500/20 text-rose-400 border-rose-500/40' : 'bg-amber-500/20 text-amber-400 border-amber-500/40'
-                  }`}>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant={severityVariant(f.severity)}>
                     {f.severity} (CVSS {f.cvss_score})
-                  </span>
-                  <span className="text-xs font-mono font-bold text-white">{f.cve_id}</span>
-                  <span className="text-xs font-mono text-cyan-400">Target: {f.service_name}</span>
-                  {f.is_exploitable && (
-                    <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-rose-500 text-white font-bold animate-pulse">
-                      EXPLOITABLE IN WILD
-                    </span>
-                  )}
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-space-850 text-slate-300 border border-white/10">
-                    Status: {f.status}
-                  </span>
+                  </Badge>
+                  <span className="text-xs font-mono font-semibold text-ink-1">{f.cve_id}</span>
+                  <span className="text-xs font-mono text-ink-2">Target: {f.service_name}</span>
+                  {f.is_exploitable && <Badge variant="critical">Exploitable</Badge>}
+                  <Badge variant="neutral">Status: {f.status}</Badge>
                 </div>
 
-                <div className="text-xs font-bold text-slate-200 mt-1">{f.title}</div>
-                <p className="text-xs text-slate-400 font-sans">{f.description}</p>
-                <div className="text-[11px] font-mono text-slate-500">
-                  Package: <span className="text-slate-300">{f.package_name}</span> • Affected: <span className="text-rose-400">{f.affected_version}</span> • Fixed: <span className="text-emerald-400">{f.fixed_version}</span>
+                <div className="text-sm font-medium text-ink-1">{f.title}</div>
+                {f.description && <p className="text-xs text-ink-2">{f.description}</p>}
+                <div className="text-xs font-mono text-ink-3">
+                  Package: <span className="text-ink-1">{f.package_name}</span> · Affected:{' '}
+                  <span className="text-semantic-critical">{f.affected_version}</span> · Fixed:{' '}
+                  <span className="text-semantic-ok">{f.fixed_version}</span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-shrink-0">
-                {isSecOpsOrAdmin && (
-                  <button
-                    onClick={() => {
-                      setSelectedCVE(f);
-                      setTriageStatus(f.status === 'OPEN' ? 'TRIAGED' : f.status);
-                    }}
-                    className="px-3 py-1.5 bg-space-850 hover:bg-space-800 text-cyan-300 rounded-xl text-xs font-semibold border border-cyan-500/30 transition shadow-glow-cyan"
-                  >
-                    Triage CVE →
-                  </button>
-                )}
-              </div>
+              {isSecOpsOrAdmin && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedCVE(f);
+                    setTriageStatus(f.status === 'OPEN' ? 'TRIAGED' : f.status);
+                  }}
+                >
+                  Triage CVE
+                </Button>
+              )}
             </div>
           ))}
         </div>
-      </GlassCard>
+      </Card>
 
-      {/* IAM Audit Trail & Anomalous Access */}
-      <GlassCard accent="violet" className="p-6 space-y-4">
-        <div className="flex items-center justify-between">
+      {/* IAM Events */}
+      <Card className="p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Key className="w-5 h-5 text-amber-400" />
-            <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider">
-              IAM Privilege Escalation Audit Stream
-            </h2>
+            <Key className="w-4 h-4 text-ink-3" aria-hidden="true" />
+            <h2 className="text-base font-semibold text-ink-1">IAM Audit Events</h2>
           </div>
-          <span className="text-xs font-mono text-slate-400">{iamEvents.length} events logged</span>
+          <span className="text-xs text-ink-2 tabular-nums">{iamEvents.length} logged</span>
         </div>
 
         <div className="space-y-3">
           {iamEvents.map((ev) => (
             <div
               key={ev.id}
-              className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                ev.is_suspicious ? 'bg-rose-950/20 border-rose-500/40 shadow-glow-rose' : 'bg-space-950/70 border-white/10'
+              className={`p-4 rounded-card border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+                ev.is_suspicious
+                  ? 'bg-semantic-critical-bg border-semantic-critical-border'
+                  : 'bg-surface border-border'
               }`}
             >
               <div>
-                <div className="flex items-center gap-3 mb-1">
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  {ev.is_suspicious && <Badge variant="critical">Suspicious event</Badge>}
+                  <span className="text-xs font-mono font-semibold text-ink-1">{ev.event_name}</span>
+                  <span className="text-xs font-mono text-ink-2">
+                    by {ev.service_account || ev.user_email}
+                  </span>
+                </div>
+                <div className="text-xs font-mono text-ink-2">
+                  Source IP:{' '}
+                  <span className={ev.is_suspicious ? 'text-semantic-critical font-semibold' : 'text-ink-1'}>
+                    {ev.source_ip}
+                  </span>
                   {ev.is_suspicious && (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-rose-500 text-white animate-pulse">
-                      SUSPICIOUS IDENTITY EVENT
+                    <span className="ml-2 text-semantic-critical font-sans">
+                      (Untrusted source outside VPN range)
                     </span>
                   )}
-                  <span className="text-xs font-mono font-bold text-white">{ev.event_name}</span>
-                  <span className="text-xs font-mono text-slate-400">by {ev.service_account || ev.user_email}</span>
-                </div>
-                <div className="text-xs font-mono text-slate-400">
-                  Source IP: <span className={ev.is_suspicious ? 'text-rose-400 font-bold' : 'text-slate-300'}>{ev.source_ip}</span>
-                  {ev.is_suspicious && <span className="ml-2 text-rose-400 font-sans">(Untrusted source IP outside VPN range)</span>}
                 </div>
                 {ev.details_json && (
-                  <div className="text-[11px] font-mono text-slate-500 mt-1">
-                    Details: {ev.details_json}
-                  </div>
+                  <div className="text-xs font-mono text-ink-3 mt-1">Details: {ev.details_json}</div>
                 )}
               </div>
 
               {ev.is_suspicious && isSecOpsOrAdmin && (
-                <button
-                  onClick={() => handleRevokeIAM(ev.service_account || ev.user_email || "principal")}
-                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-semibold shadow-glow-rose transition whitespace-nowrap"
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => handleRevokeIAM(ev.service_account || ev.user_email || 'principal')}
                 >
-                  Revoke Credentials
-                </button>
+                  Revoke credentials
+                </Button>
               )}
             </div>
           ))}
         </div>
-      </GlassCard>
+      </Card>
 
       {/* CVE Triage Modal */}
       {selectedCVE && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-space-850 border border-white/10 rounded-2xl p-6 shadow-2xl space-y-4">
-            <h3 className="text-base font-bold text-white font-mono flex items-center gap-2">
-              <ShieldAlert className="w-5 h-5 text-cyan-400" />
-              SecOps Triage: {selectedCVE.cve_id}
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="triage-cve-heading"
+          className="fixed inset-0 bg-ink-1/35 z-50 flex items-center justify-center p-4"
+        >
+          <Card elevated className="w-full max-w-lg p-6 space-y-4">
+            <h3 id="triage-cve-heading" className="text-base font-semibold text-ink-1 flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-accent" aria-hidden="true" />
+              <span>Triage {selectedCVE.cve_id}</span>
             </h3>
 
-            <div className="text-xs text-slate-300 space-y-1">
-              <div><strong>Service:</strong> {selectedCVE.service_name}</div>
-              <div><strong>Package:</strong> {selectedCVE.package_name} ({selectedCVE.affected_version} → {selectedCVE.fixed_version})</div>
-              <div><strong>Attack Vector:</strong> {selectedCVE.attack_vector}</div>
+            <div className="text-xs text-ink-2 space-y-1">
+              <div>
+                <strong className="text-ink-1">Service:</strong> {selectedCVE.service_name}
+              </div>
+              <div>
+                <strong className="text-ink-1">Package:</strong> {selectedCVE.package_name} (
+                {selectedCVE.affected_version} → {selectedCVE.fixed_version})
+              </div>
+              <div>
+                <strong className="text-ink-1">Attack Vector:</strong> {selectedCVE.attack_vector}
+              </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-mono text-slate-400">Triage Status:</label>
+              <label htmlFor="triage-status-select" className="block text-xs font-medium text-ink-1">
+                Triage Status
+              </label>
               <select
+                id="triage-status-select"
                 value={triageStatus}
                 onChange={(e) => setTriageStatus(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-space-950 border border-white/10 text-xs font-mono text-slate-200"
+                className="w-full px-3 py-2 rounded-card bg-surface border border-border text-sm text-ink-1 focus:outline-none focus:border-accent"
               >
                 <option value="OPEN">OPEN (Investigating / Triaged)</option>
                 <option value="RESOLVED">RESOLVED (Mitigated / Patched)</option>
@@ -370,31 +396,28 @@ export const SecurityIntelligence: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-mono text-slate-400">Analyst Assessment Notes:</label>
+              <label htmlFor="triage-notes-input" className="block text-xs font-medium text-ink-1">
+                Analyst Assessment Notes
+              </label>
               <textarea
+                id="triage-notes-input"
                 value={triageNotes}
                 onChange={(e) => setTriageNotes(e.target.value)}
-                placeholder="Enter forensic notes, mitigation steps, or container escape remediation details..."
+                placeholder="Enter forensic notes or remediation plan..."
                 rows={3}
-                className="w-full px-3 py-2 rounded-xl bg-space-950 border border-white/10 text-xs text-slate-200 focus:outline-none focus:border-cyan-500"
+                className="w-full px-3 py-2 rounded-card bg-surface border border-border text-sm text-ink-1 focus:outline-none focus:border-accent"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-3">
-              <button
-                onClick={() => setSelectedCVE(null)}
-                className="px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white"
-              >
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-border">
+              <Button variant="secondary" onClick={() => setSelectedCVE(null)}>
                 Cancel
-              </button>
-              <button
-                onClick={submitTriage}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white shadow-glow-cyan"
-              >
-                Confirm Triage
-              </button>
+              </Button>
+              <Button variant="primary" onClick={submitTriage}>
+                Confirm triage
+              </Button>
             </div>
-          </div>
+          </Card>
         </div>
       )}
     </div>

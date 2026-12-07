@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
 import { api } from '../services/api';
 import { Service } from '../types';
-import { GlassCard } from '../components/GlassCard';
-import { Server, RefreshCw, X } from 'lucide-react';
+import { Badge, BadgeVariant } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
 
 export const Services: React.FC = () => {
   const [services, setServices] = useState<Service[]>([]);
@@ -32,167 +36,191 @@ export const Services: React.FC = () => {
       const detail = await api.getServiceDetails(slug);
       setSelectedService(detail);
     } catch (e) {
-      alert("Failed to load details: " + e);
+      alert('Failed to load details: ' + e);
     }
   };
 
+  const statusVariant = (status: Service['status']): BadgeVariant =>
+    status === 'HEALTHY' ? 'ok' : status === 'DEGRADED' ? 'warning' : 'critical';
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      {/* Header & Filters */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
-            <Server className="w-6 h-6 text-cyan-400" />
-            Service Intelligence Catalog
-          </h1>
-          <p className="text-xs text-slate-400 mt-1 font-mono">Microservice architecture, deployment versions, and telemetry</p>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Service Catalog"
+        description="Registered microservices, active release versions, and simulated telemetry series."
+        actions={
+          <>
+            <select
+              aria-label="Filter services by tier"
+              value={tierFilter}
+              onChange={(e) => setTierFilter(e.target.value)}
+              className="px-3 py-2 bg-surface border border-border rounded-card text-xs text-ink-1 focus:outline-none focus:border-accent"
+            >
+              <option value="">All Tiers</option>
+              <option value="Tier-1">Tier-1 (Mission Critical)</option>
+              <option value="Tier-2">Tier-2 (Core)</option>
+              <option value="Tier-3">Tier-3 (Internal)</option>
+            </select>
 
-        <div className="flex items-center gap-3">
-          <select
-            value={tierFilter}
-            onChange={(e) => setTierFilter(e.target.value)}
-            className="px-3 py-2 bg-space-850 border border-white/10 rounded-xl text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
-          >
-            <option value="">All Tiers</option>
-            <option value="Tier-1">Tier-1 (Mission Critical)</option>
-            <option value="Tier-2">Tier-2 (Core)</option>
-            <option value="Tier-3">Tier-3 (Internal)</option>
-          </select>
+            <select
+              aria-label="Filter services by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2 bg-surface border border-border rounded-card text-xs text-ink-1 focus:outline-none focus:border-accent"
+            >
+              <option value="">All Statuses</option>
+              <option value="HEALTHY">HEALTHY</option>
+              <option value="DEGRADED">DEGRADED</option>
+              <option value="CRITICAL">CRITICAL</option>
+            </select>
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 bg-space-850 border border-white/10 rounded-xl text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
-          >
-            <option value="">All Statuses</option>
-            <option value="HEALTHY">HEALTHY</option>
-            <option value="DEGRADED">DEGRADED</option>
-            <option value="CRITICAL">CRITICAL</option>
-          </select>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={loadServices}
+              aria-label="Refresh services catalog"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            </Button>
+          </>
+        }
+      />
 
-          <button
-            onClick={loadServices}
-            className="p-2.5 bg-space-850 hover:bg-space-800 text-slate-300 rounded-xl border border-white/10 transition"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Services Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {services.map((s) => (
-          <GlassCard
-            key={s.id}
-            onClick={() => viewService(s.slug)}
-            accent={s.status === 'CRITICAL' ? 'rose' : s.status === 'DEGRADED' ? 'amber' : 'cyan'}
-            className="p-5 flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
-                  s.status === 'HEALTHY' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' :
-                  s.status === 'DEGRADED' ? 'bg-amber-500/15 text-amber-300 border-amber-500/40' :
-                  'bg-rose-500/15 text-rose-300 border-rose-500/40'
-                }`}>
-                  {s.status}
-                </span>
-                <span className="text-[11px] font-mono text-slate-400">{s.tier}</span>
-              </div>
-
-              <h3 className="text-sm font-bold text-white font-mono">{s.name}</h3>
-              <p className="text-xs text-slate-400 mt-1 line-clamp-2">{s.description || 'Enterprise microservice'}</p>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-slate-400 font-mono">
+      {services.length === 0 ? (
+        <EmptyState
+          title="No matching services"
+          description="Try clearing the tier or status filters."
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {services.map((s) => (
+            <Card
+              key={s.id}
+              onClick={() => viewService(s.slug)}
+              className="p-5 flex flex-col justify-between"
+            >
               <div>
-                <span className="text-slate-500">Version: </span>
-                <span className="text-cyan-400 font-semibold">{s.active_version}</span>
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {s.owner_team_name || 'Core Platform'}
-              </div>
-            </div>
-          </GlassCard>
-        ))}
-      </div>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <Badge variant={statusVariant(s.status)}>{s.status}</Badge>
+                  <span className="text-xs font-mono text-ink-3">{s.tier}</span>
+                </div>
 
-      {/* Service Details Drawer */}
+                <h2 className="text-sm font-semibold text-ink-1 font-mono">{s.name}</h2>
+                <p className="text-xs text-ink-2 mt-1 line-clamp-2">
+                  {s.description || 'Managed microservice'}
+                </p>
+              </div>
+
+              <div className="mt-5 pt-3 border-t border-border flex items-center justify-between text-xs text-ink-2">
+                <div className="font-mono">
+                  <span className="text-ink-3">Version </span>
+                  <span className="text-ink-1 font-medium">{s.active_version}</span>
+                </div>
+                <span className="text-ink-3">{s.owner_team_name || 'Core Platform'}</span>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
       {selectedService && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex justify-end">
-          <div className="w-full max-w-xl bg-space-900/95 h-full border-l border-white/10 p-6 overflow-y-auto space-y-6">
-            <div className="flex items-center justify-between">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="service-drawer-title"
+          className="fixed inset-0 bg-ink-1/35 z-50 flex justify-end"
+        >
+          <div className="w-full max-w-xl bg-surface h-full border-l border-border p-6 overflow-y-auto space-y-6 shadow-popover">
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-border">
               <div>
-                <h2 className="text-lg font-bold text-white font-mono">{selectedService.service.name}</h2>
-                <div className="text-xs text-cyan-400 font-mono">Active Version: {selectedService.service.active_version} • {selectedService.service.tier}</div>
+                <h2 id="service-drawer-title" className="text-lg font-semibold text-ink-1 font-mono">
+                  {selectedService.service.name}
+                </h2>
+                <div className="text-xs text-ink-2 font-mono mt-1">
+                  Active Version: {selectedService.service.active_version} · {selectedService.service.tier}
+                </div>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedService(null)}
-                className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-white/10"
+                aria-label="Close service details"
+                className="p-1.5 text-ink-2 hover:text-ink-1 rounded-card hover:bg-subtle"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Microservice Specs */}
-            <div className="p-4 rounded-xl bg-space-950/80 border border-white/10 grid grid-cols-2 gap-4 text-xs font-mono">
+            <div className="p-4 rounded-card bg-sidebar border border-border grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <span className="text-slate-500">Language:</span> <span className="text-white">{selectedService.service.language}</span>
+                <span className="text-ink-3">Language:</span>{' '}
+                <span className="text-ink-1 font-medium font-mono">{selectedService.service.language}</span>
               </div>
               <div>
-                <span className="text-slate-500">Framework:</span> <span className="text-white">{selectedService.service.framework}</span>
+                <span className="text-ink-3">Framework:</span>{' '}
+                <span className="text-ink-1 font-medium font-mono">{selectedService.service.framework}</span>
               </div>
               <div>
-                <span className="text-slate-500">Owner Team:</span> <span className="text-white">{selectedService.service.owner_team}</span>
+                <span className="text-ink-3">Owner Team:</span>{' '}
+                <span className="text-ink-1 font-medium">{selectedService.service.owner_team}</span>
               </div>
-              <div>
-                <span className="text-slate-500">Repository:</span> <span className="text-cyan-400">{selectedService.service.repo_url}</span>
+              <div className="truncate">
+                <span className="text-ink-3">Repository:</span>{' '}
+                <span className="text-accent font-mono">{selectedService.service.repo_url}</span>
               </div>
             </div>
 
-            {/* Recent Telemetry Stream */}
             <div>
-              <h3 className="text-xs font-semibold text-white uppercase tracking-wider mb-3 font-mono">Live Telemetry Datapoints</h3>
+              <h3 className="text-sm font-semibold text-ink-1 mb-3">Simulated Telemetry Datapoints</h3>
               <div className="space-y-2">
                 {selectedService.metrics_series.slice(-5).map((m: any, idx: number) => (
-                  <div key={idx} className="p-3 rounded-xl bg-space-950/80 border border-white/10 text-xs font-mono grid grid-cols-4 gap-2">
+                  <div
+                    key={idx}
+                    className="p-3 rounded-card bg-surface border border-border text-xs grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums"
+                  >
                     <div>
-                      <div className="text-[10px] text-slate-500">Error Rate</div>
-                      <div className={`font-bold ${m.error_rate > 5 ? 'text-rose-400' : 'text-emerald-400'}`}>{m.error_rate}%</div>
+                      <div className="text-ink-3">Error Rate</div>
+                      <div
+                        className={`font-mono font-medium mt-0.5 ${
+                          m.error_rate > 5 ? 'text-semantic-critical' : 'text-semantic-ok'
+                        }`}
+                      >
+                        {m.error_rate}%
+                      </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-500">p99 Latency</div>
-                      <div className="text-white">{m.latency_p99}ms</div>
+                      <div className="text-ink-3">p99 Latency</div>
+                      <div className="text-ink-1 font-mono mt-0.5">{m.latency_p99}ms</div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-500">DB Latency</div>
-                      <div className="text-white">{m.db_latency}ms</div>
+                      <div className="text-ink-3">DB Latency</div>
+                      <div className="text-ink-1 font-mono mt-0.5">{m.db_latency}ms</div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-500">CPU Load</div>
-                      <div className="text-white">{m.cpu_usage}%</div>
+                      <div className="text-ink-3">CPU Load</div>
+                      <div className="text-ink-1 font-mono mt-0.5">{m.cpu_usage}%</div>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Recent Releases */}
             <div>
-              <h3 className="text-xs font-semibold text-white uppercase tracking-wider mb-3 font-mono">Recent Releases</h3>
+              <h3 className="text-sm font-semibold text-ink-1 mb-3">Recent Releases</h3>
               <div className="space-y-2">
                 {selectedService.recent_deployments.map((d: any) => (
-                  <div key={d.id} className="p-3 rounded-xl bg-space-950/80 border border-white/10 flex items-center justify-between text-xs font-mono">
+                  <div
+                    key={d.id}
+                    className="p-3 rounded-card bg-surface border border-border flex items-center justify-between gap-2 text-xs"
+                  >
                     <div>
-                      <div className="text-white font-bold">{d.version} ({d.environment})</div>
-                      <div className="text-[10px] text-slate-500">Deployed by {d.deployed_by}</div>
+                      <div className="text-ink-1 font-mono font-medium">
+                        {d.version} ({d.environment})
+                      </div>
+                      <div className="text-ink-2 mt-0.5">Deployed by {d.deployed_by}</div>
                     </div>
-                    <div className="text-right">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] ${d.risk_score > 0.5 ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
-                        Risk: {d.risk_score}
-                      </span>
-                    </div>
+                    <Badge variant={d.risk_score > 0.5 ? 'critical' : 'ok'}>
+                      Risk: {d.risk_score}
+                    </Badge>
                   </div>
                 ))}
               </div>

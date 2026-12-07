@@ -1,12 +1,20 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Calculator,
+  CheckCircle2,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react';
 import { api, getCurrentUser } from '../services/api';
 import { Deployment } from '../types';
-import { GlassCard } from '../components/GlassCard';
-import {
-  GitCommit, Calculator, AlertTriangle, CheckCircle2,
-  RefreshCw, RotateCcw, Activity, Cpu, ArrowRight
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Badge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { DataTable, DataTableColumn } from '../components/ui/DataTable';
+import { PageHeader } from '../components/ui/PageHeader';
 
 export const DeploymentRisk: React.FC = () => {
   const navigate = useNavigate();
@@ -16,29 +24,30 @@ export const DeploymentRisk: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Risk Calculator Form state
   const [calcTier, setCalcTier] = useState('Tier-1');
   const [calcAdded, setCalcAdded] = useState(180);
-  const [calcDeleted, setCalcDeleted] = useState(25);
+  const [calcDeleted] = useState(25);
   const [calcFiles, setCalcFiles] = useState(8);
   const [calcMigrations, setCalcMigrations] = useState(true);
   const [calcWeekend, setCalcWeekend] = useState(false);
-  const [calcPrior, setCalcPrior] = useState(15);
+  const [calcPrior] = useState(15);
   const [calcResult, setCalcResult] = useState<any | null>(null);
 
-  // Rollback Proposal state
   const [rollbackService, setRollbackService] = useState('payments-service');
   const [rollbackTarget, setRollbackTarget] = useState('v2.4.1');
-  const [rollbackReason, setRollbackReason] = useState('PR #412 introduced database row lock contention & 18.5% 5xx spike');
+  const [rollbackReason, setRollbackReason] = useState(
+    'PR #412 introduced database row lock contention & 18.5% 5xx spike'
+  );
 
-  const isEngineerOrAdmin = user?.role === 'Engineer' || user?.role === 'Administrator';
+  const isEngineerOrAdmin =
+    user?.role === 'Engineer' || user?.role === 'Administrator';
 
   const loadData = async () => {
     setLoading(true);
     try {
       const [depData, cData] = await Promise.all([
         api.getDeployments(),
-        api.getCanaryTelemetry('order-processing')
+        api.getCanaryTelemetry('order-processing'),
       ]);
       setDeployments(depData);
       setCanaryData(cData);
@@ -63,7 +72,7 @@ export const DeploymentRisk: React.FC = () => {
         files_changed: calcFiles,
         has_migrations: calcMigrations,
         author_prior_deployments: calcPrior,
-        is_friday_or_weekend: calcWeekend
+        is_friday_or_weekend: calcWeekend,
       });
       setCalcResult(res);
     } catch (e) {
@@ -73,151 +82,202 @@ export const DeploymentRisk: React.FC = () => {
 
   const handleProposeRollback = async () => {
     if (!isEngineerOrAdmin) {
-      alert("Permission Denied: Only Lead Engineers or Administrators can propose rollbacks.");
+      alert('Permission Denied: Only Engineers or Administrators can propose rollbacks.');
       return;
     }
     try {
       const res = await api.proposeRollback(rollbackService, rollbackTarget, rollbackReason);
-      setToast(`✅ ${res.message} (Action ID #${res.action_id})`);
+      setToast(`${res.message} (Action ID #${res.action_id})`);
       setTimeout(() => navigate('/approvals'), 1500);
     } catch (e: any) {
-      alert("Rollback proposal failed: " + e.message);
+      alert('Rollback proposal failed: ' + e.message);
     }
   };
 
-  return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
-              <GitCommit className="w-7 h-7 text-cyan-400" />
-              SRE Deployment Risk & Canary Workbench
-            </h1>
-            <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-glow-cyan">
-              Engineer Workspace
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
-            Zero-Leakage ML Risk Estimation • Canary Traffic Split • Pre-Flight Safe Rollbacks
-          </p>
-        </div>
+  const deploymentColumns: DataTableColumn<Deployment>[] = [
+    {
+      key: 'service',
+      header: 'Service',
+      render: (d) => <span className="font-mono font-medium text-ink-1">{d.service_name}</span>,
+    },
+    {
+      key: 'version',
+      header: 'Version',
+      render: (d) => <span className="font-mono text-accent font-medium">{d.version}</span>,
+    },
+    {
+      key: 'sha',
+      header: 'Commit SHA',
+      render: (d) => <span className="font-mono text-ink-2">{d.commit_sha.slice(0, 10)}</span>,
+    },
+    {
+      key: 'env',
+      header: 'Environment',
+      render: (d) => <span className="text-ink-2">{d.environment}</span>,
+    },
+    {
+      key: 'risk',
+      header: 'ML Risk',
+      render: (d) => (
+        <Badge variant={d.risk_score > 0.6 ? 'critical' : d.risk_score > 0.3 ? 'warning' : 'ok'}>
+          {d.risk_score}
+        </Badge>
+      ),
+    },
+    {
+      key: 'rollback',
+      header: 'Rollback Target',
+      render: (d) => (
+        <span className="font-mono text-ink-2">{d.rollback_target_version || 'Initial'}</span>
+      ),
+    },
+    {
+      key: 'by',
+      header: 'Deployed By',
+      align: 'right',
+      render: (d) => <span className="font-mono text-ink-2">{d.deployed_by}</span>,
+    },
+  ];
 
-        <button
-          onClick={loadData}
-          className="p-2.5 bg-space-850 hover:bg-space-800 text-slate-300 rounded-xl transition border border-white/10 self-start"
-          title="Refresh Telemetry"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
-        </button>
-      </div>
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Deployment Risk & Rollbacks"
+        description="ML release risk scoring, canary vs. baseline comparison, and approval-gated rollback proposals."
+        meta={<Badge variant="neutral">Role: {user?.role || 'Viewer'}</Badge>}
+        actions={
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={loadData}
+            aria-label="Refresh deployment risk data"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span>Refresh</span>
+          </Button>
+        }
+      />
 
       {toast && (
-        <div className="p-4 rounded-xl bg-space-850/90 border border-emerald-500/40 text-emerald-300 font-mono text-xs shadow-glow-emerald flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div
+          role="status"
+          className="p-4 rounded-card bg-semantic-ok-bg border border-semantic-ok-border text-semantic-ok text-xs font-medium flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
           <span>{toast}</span>
         </div>
       )}
 
-      {/* Canary vs Baseline Live Telemetry Split */}
       {canaryData && (
-        <GlassCard accent="amber" className="p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Activity className="w-5 h-5 text-amber-400" />
-              <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider">
-                Live Canary Rollout Telemetry: {canaryData.service}
-              </h2>
-            </div>
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse">
-              90% Baseline / 10% Canary Split
-            </span>
+        <Card className="p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink-1">
+              Canary Telemetry Comparison: <span className="font-mono">{canaryData.service}</span>
+            </h2>
+            <Badge variant="warning">90% Baseline / 10% Canary Split</Badge>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Baseline */}
-            <div className="p-4 rounded-xl bg-space-950/75 border border-emerald-500/30 space-y-2">
+            <div className="p-4 rounded-card bg-sidebar border border-border space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-400 font-mono">BASELINE ({canaryData.baseline_metrics.version})</span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-300">{canaryData.baseline_metrics.status}</span>
+                <span className="text-xs font-semibold font-mono text-ink-1">
+                  BASELINE ({canaryData.baseline_metrics.version})
+                </span>
+                <Badge variant="ok">{canaryData.baseline_metrics.status}</Badge>
               </div>
-              <div className="grid grid-cols-3 gap-2 pt-2 text-xs font-mono">
+              <div className="grid grid-cols-3 gap-3 pt-2 text-xs tabular-nums">
                 <div>
-                  <div className="text-[10px] text-slate-500">Error Rate</div>
-                  <div className="text-emerald-300 font-bold">{canaryData.baseline_metrics.error_rate}%</div>
+                  <div className="text-ink-3">Error Rate</div>
+                  <div className="text-semantic-ok font-mono font-semibold mt-0.5">
+                    {canaryData.baseline_metrics.error_rate}%
+                  </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-500">p99 Latency</div>
-                  <div className="text-white">{canaryData.baseline_metrics.latency_p99}ms</div>
+                  <div className="text-ink-3">p99 Latency</div>
+                  <div className="text-ink-1 font-mono mt-0.5">
+                    {canaryData.baseline_metrics.latency_p99}ms
+                  </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-500">Memory</div>
-                  <div className="text-white">{canaryData.baseline_metrics.memory_usage_pct}%</div>
+                  <div className="text-ink-3">Memory</div>
+                  <div className="text-ink-1 font-mono mt-0.5">
+                    {canaryData.baseline_metrics.memory_usage_pct}%
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Canary */}
-            <div className="p-4 rounded-xl bg-space-950/75 border border-rose-500/40 space-y-2 shadow-glow-rose">
+            <div className="p-4 rounded-card bg-semantic-critical-bg border border-semantic-critical-border space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-rose-400 font-mono">CANARY ({canaryData.canary_metrics.version})</span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-rose-500/20 text-rose-300 animate-pulse">{canaryData.canary_metrics.status}</span>
+                <span className="text-xs font-semibold font-mono text-ink-1">
+                  CANARY ({canaryData.canary_metrics.version})
+                </span>
+                <Badge variant="critical">{canaryData.canary_metrics.status}</Badge>
               </div>
-              <div className="grid grid-cols-3 gap-2 pt-2 text-xs font-mono">
+              <div className="grid grid-cols-3 gap-3 pt-2 text-xs tabular-nums">
                 <div>
-                  <div className="text-[10px] text-slate-500">Error Rate</div>
-                  <div className="text-rose-400 font-bold">{canaryData.canary_metrics.error_rate}%</div>
+                  <div className="text-ink-2">Error Rate</div>
+                  <div className="text-semantic-critical font-mono font-semibold mt-0.5">
+                    {canaryData.canary_metrics.error_rate}%
+                  </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-500">p99 Latency</div>
-                  <div className="text-amber-300 font-bold">{canaryData.canary_metrics.latency_p99}ms</div>
+                  <div className="text-ink-2">p99 Latency</div>
+                  <div className="text-semantic-warning font-mono font-semibold mt-0.5">
+                    {canaryData.canary_metrics.latency_p99}ms
+                  </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-slate-500">Memory</div>
-                  <div className="text-rose-400 font-bold">{canaryData.canary_metrics.memory_usage_pct}%</div>
+                  <div className="text-ink-2">Memory</div>
+                  <div className="text-semantic-critical font-mono font-semibold mt-0.5">
+                    {canaryData.canary_metrics.memory_usage_pct}%
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="text-xs font-mono text-amber-300 flex items-center justify-between pt-1">
-            <span>⚠️ SRE Insight: {canaryData.recommendation}</span>
+          <div className="text-xs text-ink-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span>
+              <strong className="text-ink-1">Recommendation:</strong> {canaryData.recommendation}
+            </span>
             {isEngineerOrAdmin && (
               <button
+                type="button"
                 onClick={() => {
                   setRollbackService('order-processing');
                   setRollbackTarget('v1.8.0');
                   setRollbackReason('Canary v1.9.0-rc1 memory leak (92.4% saturation)');
                 }}
-                className="text-cyan-400 hover:text-cyan-300 underline"
+                className="text-xs font-medium text-accent hover:text-accent-hover underline underline-offset-2"
               >
-                Load into Rollback Console ↓
+                Load into Rollback Console
               </button>
             )}
           </div>
-        </GlassCard>
+        </Card>
       )}
 
-      {/* Two-Column Interactive Consoles: ML Risk Calculator & Engineered Rollback Console */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* ML Pre-Flight Risk Simulator */}
-        <GlassCard accent="indigo" className="p-6 space-y-5">
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <Card className="p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2">
-              <Calculator className="w-5 h-5 text-indigo-400" />
-              <h2 className="text-sm font-bold text-white font-mono">ML Pre-Flight Risk Estimator</h2>
+              <Calculator className="w-4 h-4 text-ink-3" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-ink-1">ML Pre-Flight Risk Estimator</h2>
             </div>
-            <span className="text-[10px] font-mono text-emerald-400">Zero Temporal Leakage</span>
+            <Badge variant="ok">Temporal Split Verified</Badge>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-mono text-slate-400 mb-1">Service Tier</label>
+              <label htmlFor="calc-tier" className="block text-xs font-medium text-ink-1 mb-1">
+                Service Tier
+              </label>
               <select
+                id="calc-tier"
                 value={calcTier}
                 onChange={(e) => setCalcTier(e.target.value)}
-                className="w-full px-3 py-2 bg-space-950/80 border border-white/10 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 focus:outline-none focus:border-accent"
               >
                 <option value="Tier-1">Tier-1 (Critical)</option>
                 <option value="Tier-2">Tier-2 (Core)</option>
@@ -226,11 +286,14 @@ export const DeploymentRisk: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[11px] font-mono text-slate-400 mb-1">DB Migrations</label>
+              <label htmlFor="calc-migrations" className="block text-xs font-medium text-ink-1 mb-1">
+                DB Migrations
+              </label>
               <select
+                id="calc-migrations"
                 value={calcMigrations ? 'yes' : 'no'}
                 onChange={(e) => setCalcMigrations(e.target.value === 'yes')}
-                className="w-full px-3 py-2 bg-space-950/80 border border-white/10 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 focus:outline-none focus:border-accent"
               >
                 <option value="yes">Yes (Schema Lock Risk)</option>
                 <option value="no">No Migrations</option>
@@ -238,82 +301,91 @@ export const DeploymentRisk: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[11px] font-mono text-slate-400 mb-1">Lines Added</label>
+              <label htmlFor="calc-added" className="block text-xs font-medium text-ink-1 mb-1">
+                Lines Added
+              </label>
               <input
+                id="calc-added"
                 type="number"
                 value={calcAdded}
                 onChange={(e) => setCalcAdded(Number(e.target.value))}
-                className="w-full px-3 py-2 bg-space-950/80 border border-white/10 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 font-mono focus:outline-none focus:border-accent"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-mono text-slate-400 mb-1">Files Changed</label>
+              <label htmlFor="calc-files" className="block text-xs font-medium text-ink-1 mb-1">
+                Files Changed
+              </label>
               <input
+                id="calc-files"
                 type="number"
                 value={calcFiles}
                 onChange={(e) => setCalcFiles(Number(e.target.value))}
-                className="w-full px-3 py-2 bg-space-950/80 border border-white/10 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-indigo-500"
+                className="w-full px-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 font-mono focus:outline-none focus:border-accent"
               />
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-1">
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-mono text-slate-300">
+            <label className="flex items-center gap-2 cursor-pointer text-xs text-ink-1">
               <input
                 type="checkbox"
                 checked={calcWeekend}
                 onChange={(e) => setCalcWeekend(e.target.checked)}
-                className="rounded border-white/20 text-indigo-600 focus:ring-0 bg-space-950"
+                className="rounded border-border text-accent"
               />
               <span>Friday / Weekend Release</span>
             </label>
 
-            <button
-              onClick={calculateRisk}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-glow-indigo transition"
-            >
+            <Button variant="primary" size="md" onClick={calculateRisk}>
               Compute ML Risk
-            </button>
+            </Button>
           </div>
 
           {calcResult && (
-            <div className="p-4 rounded-xl bg-space-950/80 border border-white/10 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold font-mono border ${
-                  calcResult.risk_level === 'CRITICAL' ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' :
-                  calcResult.risk_level === 'HIGH' ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' :
-                  'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                }`}>
+            <div className="p-4 rounded-card bg-sidebar border border-border space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Badge
+                  variant={
+                    calcResult.risk_level === 'CRITICAL'
+                      ? 'critical'
+                      : calcResult.risk_level === 'HIGH'
+                      ? 'warning'
+                      : 'ok'
+                  }
+                >
                   {calcResult.risk_level} RISK ({(calcResult.risk_score * 100).toFixed(1)}%)
-                </span>
-                <span className="text-xs font-mono text-cyan-400">{calcResult.recommended_strategy}</span>
+                </Badge>
+                <span className="text-xs font-mono text-ink-1">{calcResult.recommended_strategy}</span>
               </div>
-              <div className="text-[11px] text-slate-400 font-mono">
-                Drivers: {calcResult.top_risk_factors.join(' • ')}
+              <div className="text-xs text-ink-2">
+                Drivers: {calcResult.top_risk_factors.join(' · ')}
               </div>
             </div>
           )}
-        </GlassCard>
+        </Card>
 
-        {/* Engineered Rollback Proposal Console */}
-        <GlassCard accent="cyan" className="p-6 space-y-5">
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+        <Card className="p-6 space-y-5">
+          <div className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2">
-              <RotateCcw className="w-5 h-5 text-cyan-400" />
-              <h2 className="text-sm font-bold text-white font-mono">Pre-Flight Safe Rollback Console</h2>
+              <RotateCcw className="w-4 h-4 text-ink-3" aria-hidden="true" />
+              <h2 className="text-base font-semibold text-ink-1">Safe Rollback Proposal</h2>
             </div>
-            <span className="text-[10px] font-mono text-cyan-400">Requires Admin Sign-off</span>
+            <Badge variant="neutral">Requires Admin Approval</Badge>
           </div>
 
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-mono text-slate-400 mb-1">Target Service</label>
+                <label htmlFor="rb-service" className="block text-xs font-medium text-ink-1 mb-1">
+                  Target Service
+                </label>
                 <select
+                  id="rb-service"
                   value={rollbackService}
                   onChange={(e) => setRollbackService(e.target.value)}
-                  className="w-full px-3 py-2 bg-space-950/80 border border-white/10 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 focus:outline-none focus:border-accent"
                 >
                   <option value="payments-service">payments-service</option>
                   <option value="order-processing">order-processing</option>
@@ -322,93 +394,60 @@ export const DeploymentRisk: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-mono text-slate-400 mb-1">Target Stable Version</label>
+                <label htmlFor="rb-target" className="block text-xs font-medium text-ink-1 mb-1">
+                  Target Version
+                </label>
                 <input
+                  id="rb-target"
                   type="text"
                   value={rollbackTarget}
                   onChange={(e) => setRollbackTarget(e.target.value)}
-                  className="w-full px-3 py-2 bg-space-950/80 border border-white/10 rounded-xl text-xs text-white font-mono focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 font-mono focus:outline-none focus:border-accent"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-mono text-slate-400 mb-1">Engineering Rationale</label>
+              <label htmlFor="rb-reason" className="block text-xs font-medium text-ink-1 mb-1">
+                Engineering Rationale
+              </label>
               <textarea
+                id="rb-reason"
                 value={rollbackReason}
                 onChange={(e) => setRollbackReason(e.target.value)}
                 rows={2}
-                className="w-full px-3 py-2 bg-space-950/80 border border-white/10 rounded-xl text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500"
+                className="w-full px-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 focus:outline-none focus:border-accent"
               />
             </div>
           </div>
 
-          <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 text-[11px] font-mono text-emerald-300 space-y-1">
-            <div>✓ DB Migration Revert Check: Safe (backward compatible)</div>
-            <div>✓ Traffic Impact: Zero-downtime rolling pod replacement</div>
+          <div className="p-3 rounded-card bg-semantic-ok-bg border border-semantic-ok-border text-xs text-semantic-ok space-y-1">
+            <div>DB Migration Check: Safe (backward compatible)</div>
+            <div>Traffic Impact: Rolling pod replacement</div>
           </div>
 
           {isEngineerOrAdmin ? (
-            <button
-              onClick={handleProposeRollback}
-              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold font-mono shadow-glow-cyan transition flex items-center justify-center gap-2"
-            >
-              <RotateCcw className="w-4 h-4" />
-              Propose Verified Rollback to Approval Queue
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            <Button variant="primary" className="w-full" onClick={handleProposeRollback}>
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              <span>Propose rollback to approval queue</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Button>
           ) : (
-            <div className="text-xs font-mono text-amber-400 flex items-center gap-1.5">
-              <AlertTriangle className="w-4 h-4" />
-              Switch to Engineer or Admin role to propose rollbacks.
+            <div className="text-xs text-semantic-warning flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+              <span>Engineer or Administrator role required to propose rollbacks.</span>
             </div>
           )}
-        </GlassCard>
+        </Card>
       </div>
 
-      {/* Historical Releases Table */}
-      <GlassCard className="overflow-hidden">
-        <div className="p-5 border-b border-white/10 flex items-center justify-between">
-          <h2 className="text-xs font-bold text-white font-mono uppercase tracking-wider">Historical Release Audit</h2>
-          <span className="text-xs font-mono text-slate-400">{deployments.length} tracked releases</span>
+      <section aria-label="Historical release audit" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-ink-1">Release Audit History</h2>
+          <span className="text-xs text-ink-2 tabular-nums">{deployments.length} tracked releases</span>
         </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-space-950/80 border-b border-white/10 text-slate-400 font-mono uppercase tracking-wider">
-              <tr>
-                <th className="py-3 px-4">Service</th>
-                <th className="py-3 px-4">Version</th>
-                <th className="py-3 px-4">Commit SHA</th>
-                <th className="py-3 px-4">Environment</th>
-                <th className="py-3 px-4">ML Risk</th>
-                <th className="py-3 px-4">Rollback Target</th>
-                <th className="py-3 px-4 text-right">Deployed By</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 font-mono">
-              {deployments.map((d) => (
-                <tr key={d.id} className="hover:bg-white/5 transition">
-                  <td className="py-3 px-4 font-bold text-white">{d.service_name}</td>
-                  <td className="py-3 px-4 text-cyan-400 font-bold">{d.version}</td>
-                  <td className="py-3 px-4 text-slate-400">{d.commit_sha.slice(0, 10)}</td>
-                  <td className="py-3 px-4 text-slate-300">{d.environment}</td>
-                  <td className="py-3 px-4">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                      d.risk_score > 0.6 ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' :
-                      d.risk_score > 0.3 ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                    }`}>
-                      {d.risk_score}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-slate-400">{d.rollback_target_version || 'Initial'}</td>
-                  <td className="py-3 px-4 text-right text-slate-400">{d.deployed_by}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </GlassCard>
+        <DataTable columns={deploymentColumns} rows={deployments} rowKey={(d) => d.id} />
+      </section>
     </div>
   );
 };

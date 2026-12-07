@@ -53,7 +53,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
 export const api = {
   // Auth
-  login: (email: string, password: string = "NexaTech2026!Secure") =>
+  login: (email: string, password: string) =>
     request<any>('/auth/login/json', {
       method: 'POST',
       body: JSON.stringify({ email, password })

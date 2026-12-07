@@ -37,6 +37,10 @@ def ensure_schema_columns():
     inspector = inspect(engine)
     table_names = set(inspector.get_table_names())
     alterations = {
+        "users": [
+            ("failed_login_attempts", "INTEGER DEFAULT 0 NOT NULL"),
+            ("locked_until", "DATETIME"),
+        ],
         "services": [
             ("fault_state_json", "TEXT")
         ],

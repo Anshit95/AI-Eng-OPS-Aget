@@ -222,3 +222,80 @@ def test_security_headers_and_role_scoped_endpoints():
     )
     assert res_audit.status_code == 200
     assert res_audit.json()["integrity_verified"] is True
+
+
+# ---------------------------------------------------------------------------
+# Group 1 Security Tests: Secrets, Password Policy, Audit & Account Lockout
+# ---------------------------------------------------------------------------
+
+def test_production_secret_key_validation():
+    """ENVIRONMENT=production must reject missing, short, or placeholder SECRET_KEYs and skip demo user seeding."""
+    from backend.app.core.config import Settings, validate_and_finalize_settings, settings
+    from backend.app.simulator.generator import NexaTechSimulator
+
+    for bad_secret in ["", "short-key", "replace-with-random-secret-at-least-32-chars", "nexatech-prod-secret-key-very-long-32chars"]:
+        cfg = Settings(ENVIRONMENT="production", SECRET_KEY=bad_secret)
+        with pytest.raises(RuntimeError):
+            validate_and_finalize_settings(cfg)
+
+    orig_env = settings.ENVIRONMENT
+    try:
+        settings.ENVIRONMENT = "production"
+        db = SessionLocal()
+        seeded = NexaTechSimulator(seed=42)._generate_users(db, {})
+        assert seeded == []
+        db.close()
+    finally:
+        settings.ENVIRONMENT = orig_env
+
+
+def test_password_policy_and_failed_login_lockout():
+    """Password creation requires >= 12 chars; 5 failed logins audit IP and lock account for 15 min."""
+    from backend.app.models.investigation import AuditLog
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+
+    admin_token = get_auth_token("admin@nexatech.internal")
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # Short password rejected (< 12 chars)
+    res_short = client.post(
+        "/api/v1/auth/users",
+        headers=headers,
+        json={"email": "weak@nexatech.internal", "full_name": "Weak User", "password": "Short1!", "role": "Viewer"},
+    )
+    assert res_short.status_code == 422
+
+    # Valid user creation succeeds
+    test_email = "lockout.test@nexatech.internal"
+    db = SessionLocal()
+    from backend.app.models.user import User
+    old = db.query(User).filter(User.email == test_email).first()
+    if old:
+        db.delete(old)
+        db.commit()
+    db.close()
+
+    res_ok = client.post(
+        "/api/v1/auth/users",
+        headers=headers,
+        json={"email": test_email, "full_name": "Lockout Target", "password": "ValidLongPassword123!", "role": "Viewer"},
+    )
+    assert res_ok.status_code == 201
+
+    # 5 failed login attempts trigger audit records + 423 Locked
+    for idx in range(4):
+        r = client.post("/api/v1/auth/login/json", json={"email": test_email, "password": "WrongPassword123!"})
+        assert r.status_code == 401
+    r5 = client.post("/api/v1/auth/login/json", json={"email": test_email, "password": "WrongPassword123!"})
+    assert r5.status_code == 423
+
+    # Even correct password fails while locked
+    r_valid_while_locked = client.post("/api/v1/auth/login/json", json={"email": test_email, "password": "ValidLongPassword123!"})
+    assert r_valid_while_locked.status_code == 423
+
+    db = SessionLocal()
+    failed_audits = db.query(AuditLog).filter(AuditLog.action == "USER_LOGIN_FAILED").all()
+    assert any(a.ip_address and test_email in (a.details_json or "") for a in failed_audits)
+    db.close()

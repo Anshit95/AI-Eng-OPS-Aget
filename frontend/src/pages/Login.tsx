@@ -7,8 +7,8 @@ import { Lock, Mail, ArrowRight, UserCheck, Shield } from 'lucide-react';
 
 export const Login: React.FC = () => {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@nexatech.internal');
-  const [password, setPassword] = useState('NexaTech2026!Secure');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -22,21 +22,6 @@ export const Login: React.FC = () => {
       navigate('/');
     } catch (err: any) {
       setError(err.message || 'Invalid credentials');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const quickLogin = async (demoEmail: string) => {
-    setEmail(demoEmail);
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await api.login(demoEmail, "NexaTech2026!Secure");
-      setAuthToken(data.access_token, data);
-      navigate('/');
-    } catch (err: any) {
-      setError(err.message || 'Login failed');
     } finally {
       setLoading(false);
     }
@@ -106,42 +91,8 @@ export const Login: React.FC = () => {
             </button>
           </form>
 
-          {/* 4 Distinct Role Demo Fast-Login Accounts */}
-          <div className="mt-8 pt-6 border-t border-white/10">
-            <div className="text-[11px] font-mono text-cyan-300 mb-3 flex items-center gap-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-cyan-400" />
-              <span>1-Click Role-Specific Workspace Sign In:</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <button
-                onClick={() => quickLogin('admin@nexatech.internal')}
-                className="p-2.5 rounded-xl bg-space-950/70 hover:bg-indigo-600/30 text-left border border-white/10 hover:border-indigo-400/50 transition"
-              >
-                <div className="font-bold text-indigo-300">👑 Administrator</div>
-                <div className="text-[10px] text-slate-400 font-mono">Killswitch & Approvals</div>
-              </button>
-              <button
-                onClick={() => quickLogin('sec.analyst@nexatech.internal')}
-                className="p-2.5 rounded-xl bg-space-950/70 hover:bg-rose-600/30 text-left border border-white/10 hover:border-rose-400/50 transition"
-              >
-                <div className="font-bold text-rose-300">🛡️ SecOps Analyst</div>
-                <div className="text-[10px] text-slate-400 font-mono">Threat Graph & Quarantine</div>
-              </button>
-              <button
-                onClick={() => quickLogin('lead.engineer@nexatech.internal')}
-                className="p-2.5 rounded-xl bg-space-950/70 hover:bg-cyan-600/30 text-left border border-white/10 hover:border-cyan-400/50 transition"
-              >
-                <div className="font-bold text-cyan-300">🛠️ Lead Engineer</div>
-                <div className="text-[10px] text-slate-400 font-mono">Canary & Rollbacks</div>
-              </button>
-              <button
-                onClick={() => quickLogin('ops.viewer@nexatech.internal')}
-                className="p-2.5 rounded-xl bg-space-950/70 hover:bg-emerald-600/30 text-left border border-white/10 hover:border-emerald-400/50 transition"
-              >
-                <div className="font-bold text-emerald-300">👁️ Ops Viewer</div>
-                <div className="text-[10px] text-slate-400 font-mono">Read-Only SLA Portal</div>
-              </button>
-            </div>
+          <div className="mt-6 pt-4 border-t border-white/10 text-[11px] font-mono text-slate-400">
+            Use your assigned account credentials to sign in. In development, demo passwords are configured via <code className="text-cyan-300">DEMO_USER_PASSWORD</code> or printed once at seed time.
           </div>
         </GlassCard>
       </div>

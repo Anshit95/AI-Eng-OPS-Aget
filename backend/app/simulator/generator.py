@@ -1,8 +1,11 @@
+import os
 import random
+import secrets
 import json
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
+from backend.app.core.config import settings
 from backend.app.core.security import hash_password
 from backend.app.models.user import User, Team, UserRole
 from backend.app.models.service import (
@@ -62,6 +65,10 @@ class NexaTechSimulator:
         return teams
 
     def _generate_users(self, db: Session, teams: dict) -> list:
+        if (settings.ENVIRONMENT or "development").strip().lower() == "production":
+            print("[!] ENVIRONMENT=production: skipping demo user account seeding.")
+            return []
+
         user_defs = [
             ("admin@nexatech.internal", "Admin User", UserRole.ADMINISTRATOR, "Core Platform"),
             ("lead.engineer@nexatech.internal", "Alex Vance", UserRole.ENGINEER, "Payments & Billing"),
@@ -69,8 +76,14 @@ class NexaTechSimulator:
             ("ops.viewer@nexatech.internal", "Taylor Morgan", UserRole.VIEWER, "Order & Fulfillment"),
             ("svc-deploy-worker@nexatech.internal", "CI Service Account", UserRole.ENGINEER, "Core Platform")
         ]
+        demo_password = os.getenv("DEMO_USER_PASSWORD", "").strip()
+        generated_ephemeral = False
+        if not demo_password:
+            demo_password = secrets.token_urlsafe(16)
+            generated_ephemeral = True
+
         users = []
-        default_pwd_hash = hash_password("NexaTech2026!Secure")
+        default_pwd_hash = hash_password(demo_password)
         for email, full_name, role, team_name in user_defs:
             user = db.query(User).filter(User.email == email).first()
             if not user:
@@ -85,6 +98,8 @@ class NexaTechSimulator:
                 db.add(user)
                 db.flush()
             users.append(user)
+        if generated_ephemeral and users:
+            print(f"[!] Dev demo users seeded with one-time generated password: {demo_password}")
         return users
 
     def _generate_services(self, db: Session, teams: dict) -> dict:
@@ -590,7 +605,7 @@ Any programmatic service account assuming Organization Admin or Project Owner ro
 
     def _generate_incidents(self, db: Session, services: dict, users: list, deployments: dict):
         pay_srv = services["payments-service"]
-        lead_eng = users[1]
+        lead_eng = users[1] if len(users) > 1 else None
         
         # Scenario A Incident: INC-4091 (Payments post-deploy outage)
         inc_pay = Incident(
@@ -601,7 +616,7 @@ Any programmatic service account assuming Organization Admin or Project Owner ro
             severity=IncidentSeverity.P0,
             status=IncidentStatus.TRIGGERED,
             triggered_at=self.now - timedelta(hours=2, minutes=30),
-            assigned_to_user_id=lead_eng.id
+            assigned_to_user_id=lead_eng.id if lead_eng else None
         )
         db.add(inc_pay)
         db.flush()
@@ -640,7 +655,7 @@ Any programmatic service account assuming Organization Admin or Project Owner ro
             severity=IncidentSeverity.P2,
             status=IncidentStatus.INVESTIGATING,
             triggered_at=self.now - timedelta(hours=1),
-            assigned_to_user_id=lead_eng.id
+            assigned_to_user_id=lead_eng.id if lead_eng else None
         )
         db.add(inc_order)
         db.flush()

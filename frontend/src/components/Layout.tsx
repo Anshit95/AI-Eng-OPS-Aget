@@ -36,16 +36,6 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
     navigate('/login');
   };
 
-  const switchRole = async (email: string) => {
-    try {
-      const data = await api.login(email, "NexaTech2026!Secure");
-      setAuthToken(data.access_token, data);
-      window.location.reload();
-    } catch (e) {
-      alert("Role switch failed: " + e);
-    }
-  };
-
   const role = user?.role || 'Viewer';
 
   // Role visual identity configurations
@@ -182,67 +172,19 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             </nav>
           </div>
 
-          {/* Role Switcher & User Account */}
+          {/* User Account & Sign Out */}
           <div className="p-4 border-t border-white/10 bg-space-950/90">
-            <div className="text-[10px] font-mono text-cyan-400 mb-2 uppercase tracking-wider flex items-center justify-between">
-              <span>Switch Role View:</span>
-              <span className="text-slate-500">RBAC 2.0</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 text-[10px] font-medium">
-              <button
-                onClick={() => switchRole('admin@nexatech.internal')}
-                className={`px-2 py-1.5 rounded-lg text-left transition truncate flex items-center gap-1.5 ${
-                  role === 'Administrator'
-                    ? 'bg-indigo-600 text-white font-bold ring-1 ring-indigo-400 shadow-glow-indigo'
-                    : 'bg-space-850 text-slate-400 hover:bg-space-800 hover:text-white'
-                }`}
-              >
-                👑 <span>Admin</span>
-              </button>
-              <button
-                onClick={() => switchRole('sec.analyst@nexatech.internal')}
-                className={`px-2 py-1.5 rounded-lg text-left transition truncate flex items-center gap-1.5 ${
-                  role === 'Security Analyst'
-                    ? 'bg-rose-600 text-white font-bold ring-1 ring-rose-400 shadow-glow-rose'
-                    : 'bg-space-850 text-slate-400 hover:bg-space-800 hover:text-white'
-                }`}
-              >
-                🛡️ <span>SecOps</span>
-              </button>
-              <button
-                onClick={() => switchRole('lead.engineer@nexatech.internal')}
-                className={`px-2 py-1.5 rounded-lg text-left transition truncate flex items-center gap-1.5 ${
-                  role === 'Engineer'
-                    ? 'bg-cyan-600 text-white font-bold ring-1 ring-cyan-400 shadow-glow-cyan'
-                    : 'bg-space-850 text-slate-400 hover:bg-space-800 hover:text-white'
-                }`}
-              >
-                🛠️ <span>Engineer</span>
-              </button>
-              <button
-                onClick={() => switchRole('ops.viewer@nexatech.internal')}
-                className={`px-2 py-1.5 rounded-lg text-left transition truncate flex items-center gap-1.5 ${
-                  role === 'Viewer'
-                    ? 'bg-emerald-600 text-white font-bold ring-1 ring-emerald-400 shadow-glow-emerald'
-                    : 'bg-space-850 text-slate-400 hover:bg-space-800 hover:text-white'
-                }`}
-              >
-                👁️ <span>Viewer</span>
-              </button>
-            </div>
-
-            <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-between">
+            <div className="flex items-center justify-between">
               <div className="text-[10px] font-mono text-slate-400">
                 NexaTech v2.4.2
               </div>
               <button
                 onClick={handleLogout}
-                title="Logout"
-                className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-400 transition"
+                title="Sign out"
+                className="flex items-center gap-1 text-xs text-slate-300 hover:text-rose-400 transition"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Exit</span>
+                <span>Sign out</span>
               </button>
             </div>
           </div>

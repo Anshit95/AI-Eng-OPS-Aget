@@ -1,5 +1,5 @@
 from typing import Optional
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 class Token(BaseModel):
     access_token: str
@@ -7,6 +7,8 @@ class Token(BaseModel):
     role: str
     email: str
     full_name: str
+    refresh_token: Optional[str] = None
+    csrf_token: Optional[str] = None
 
 class TokenData(BaseModel):
     email: Optional[str] = None
@@ -15,6 +17,13 @@ class TokenData(BaseModel):
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+class UserCreateRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=120)
+    full_name: str = Field(min_length=2, max_length=100)
+    password: str = Field(min_length=12, max_length=128)
+    role: str = "Viewer"
+    team_id: Optional[int] = None
 
 class UserResponse(BaseModel):
     id: int

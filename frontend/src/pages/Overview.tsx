@@ -407,6 +407,7 @@ export const Overview: React.FC = () => {
                         </div>
                       )}
                       <div
+                        role="img"
                         className="w-full rounded-t transition-colors duration-150"
                         style={{
                           height: `${val}%`,

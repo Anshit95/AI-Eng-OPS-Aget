@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ArrowRight, Lock, Mail } from 'lucide-react';
 import { api, setAuthToken } from '../services/api';
-import { AmbientCanvas } from '../components/AmbientCanvas';
-import { GlassCard } from '../components/GlassCard';
-import { Lock, Mail, ArrowRight, UserCheck, Shield } from 'lucide-react';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
 
 export const Login: React.FC = () => {
   const navigate = useNavigate();
@@ -28,74 +28,86 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-screen bg-space-900 flex flex-col justify-center items-center p-6 overflow-hidden">
-      {/* Interactive ActiveTheory Ambient Canvas */}
-      <AmbientCanvas />
-
-      <div className="relative z-10 w-full max-w-md">
-        <GlassCard accent="cyan" className="p-8 shadow-2xl">
-          <div className="flex items-center gap-3.5 mb-6">
-            <div className="h-11 w-11 rounded-xl bg-gradient-to-tr from-cyan-500 via-indigo-600 to-violet-500 flex items-center justify-center font-bold text-white shadow-glow-indigo">
-              ⚡
-            </div>
+    <main className="min-h-screen bg-canvas flex flex-col justify-center items-center p-6">
+      <div className="w-full max-w-md">
+        <Card elevated className="p-8">
+          <div className="flex items-center gap-3 mb-6">
+            <img
+              src="/drishti-icon.svg"
+              alt="Drishti logo"
+              className="h-10 w-10 rounded-card flex-shrink-0"
+            />
             <div>
-              <h1 className="text-xl font-extrabold text-white tracking-wide neon-text-cyan">NexaTech Operations</h1>
-              <p className="text-xs text-cyan-300 font-mono">AI Engineering & Security Intelligence</p>
+              <h1 className="text-xl font-semibold text-ink-1">Sign in to Drishti</h1>
+              <p className="text-sm text-ink-2">NexaTech Incident Operations Console</p>
             </div>
           </div>
 
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-mono">
+            <div
+              role="alert"
+              className="mb-4 p-3 rounded-card bg-semantic-critical-bg border border-semantic-critical-border text-semantic-critical text-xs font-medium"
+            >
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Corporate Email</label>
+              <label htmlFor="login-email" className="block text-xs font-medium text-ink-1 mb-1.5">
+                Corporate Email
+              </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-cyan-400 absolute left-3 top-3" />
+                <Mail className="w-4 h-4 text-ink-3 absolute left-3 top-2.5" aria-hidden="true" />
                 <input
+                  id="login-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="w-full pl-9 pr-3 py-2.5 bg-space-950/80 border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono transition"
+                  autoComplete="email"
+                  className="w-full pl-9 pr-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 placeholder-ink-3 focus:outline-none focus:border-accent"
                   placeholder="name@nexatech.internal"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+              <label htmlFor="login-password" className="block text-xs font-medium text-ink-1 mb-1.5">
+                Password
+              </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-cyan-400 absolute left-3 top-3" />
+                <Lock className="w-4 h-4 text-ink-3 absolute left-3 top-2.5" aria-hidden="true" />
                 <input
+                  id="login-password"
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full pl-9 pr-3 py-2.5 bg-space-950/80 border border-white/10 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono transition"
-                  placeholder="••••••••••••"
+                  autoComplete="current-password"
+                  className="w-full pl-9 pr-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 placeholder-ink-3 focus:outline-none focus:border-accent"
+                  placeholder="Enter your password"
                 />
               </div>
             </div>
 
-            <button
+            <Button
               type="submit"
+              variant="primary"
               disabled={loading}
-              className="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition shadow-glow-cyan disabled:opacity-50"
+              className="w-full py-2.5"
             >
-              {loading ? 'Authenticating...' : 'Sign In to Operations Console'}
-              <ArrowRight className="w-4 h-4" />
-            </button>
+              <span>{loading ? 'Signing in...' : 'Sign in'}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </Button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-white/10 text-[11px] font-mono text-slate-400">
-            Use your assigned account credentials to sign in. In development, demo passwords are configured via <code className="text-cyan-300">DEMO_USER_PASSWORD</code> or printed once at seed time.
-          </div>
-        </GlassCard>
+          <p className="mt-6 pt-4 border-t border-border text-xs text-ink-2 leading-relaxed">
+            Use your assigned account credentials to sign in. In development environments, demo passwords are configured via{' '}
+            <code className="font-mono text-ink-1 bg-subtle px-1 py-0.5 rounded">DEMO_USER_PASSWORD</code>.
+          </p>
+        </Card>
       </div>
-    </div>
+    </main>
   );
 };

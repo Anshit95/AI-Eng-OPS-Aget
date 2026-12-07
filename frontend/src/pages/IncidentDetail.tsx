@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Bot, Clock } from 'lucide-react';
 import { api } from '../services/api';
 import { Incident } from '../types';
-import { AlertOctagon, Bot, ArrowLeft, Clock, User, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { Badge, BadgeVariant } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
 
 export const IncidentDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -11,7 +14,8 @@ export const IncidentDetail: React.FC = () => {
 
   useEffect(() => {
     if (id) {
-      api.getIncident(Number(id))
+      api
+        .getIncident(Number(id))
         .then(setIncident)
         .catch(console.error)
         .finally(() => setLoading(false));
@@ -19,75 +23,89 @@ export const IncidentDetail: React.FC = () => {
   }, [id]);
 
   if (loading) {
-    return <div className="text-center py-16 text-slate-400 font-mono text-sm">Loading incident details...</div>;
+    return <div className="text-center py-16 text-ink-2 text-sm">Loading incident details...</div>;
   }
 
   if (!incident) {
-    return <div className="text-center py-16 text-rose-400 font-mono text-sm">Incident not found</div>;
+    return (
+      <div className="text-center py-16 text-semantic-critical text-sm font-medium">
+        Incident not found
+      </div>
+    );
   }
 
+  const severityVariant = (sev: Incident['severity']): BadgeVariant =>
+    sev === 'P0' ? 'critical' : sev === 'P1' ? 'warning' : sev === 'P2' ? 'info' : 'neutral';
+
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Back button */}
+    <div className="space-y-6 max-w-5xl">
       <div>
-        <Link to="/incidents" className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition">
-          <ArrowLeft className="w-4 h-4" /> Back to Incidents
+        <Link
+          to="/incidents"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-2 hover:text-ink-1 transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          <span>Back to Incidents</span>
         </Link>
       </div>
 
-      {/* Incident Header */}
-      <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <Card className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-3 mb-2">
-            <span className={`px-2.5 py-0.5 rounded text-xs font-bold border ${
-              incident.severity === 'P0' ? 'bg-rose-500/20 text-rose-400 border-rose-500/40 animate-pulse' :
-              incident.severity === 'P1' ? 'bg-amber-500/20 text-amber-400 border-amber-500/40' :
-              'bg-yellow-500/20 text-yellow-400 border-yellow-500/40'
-            }`}>
-              {incident.severity}
+          <div className="flex flex-wrap items-center gap-2.5 mb-2">
+            <Badge variant={severityVariant(incident.severity)}>{incident.severity}</Badge>
+            <span className="text-xs font-mono font-semibold text-ink-1 tabular-nums">
+              {incident.incident_number}
             </span>
-            <span className="text-sm font-mono font-bold text-slate-400">{incident.incident_number}</span>
-            <span className="text-xs font-mono text-indigo-400">service: {incident.service_slug}</span>
+            <span className="text-xs font-mono text-ink-2">
+              service: {incident.service_slug}
+            </span>
           </div>
-          <h1 className="text-xl font-bold text-white">{incident.title}</h1>
-          <p className="text-xs text-slate-400 mt-1 font-mono">{incident.description}</p>
+          <h1 className="text-xl font-semibold text-ink-1">{incident.title}</h1>
+          {incident.description && (
+            <p className="text-sm text-ink-2 mt-1">{incident.description}</p>
+          )}
         </div>
 
-        <div>
-          <Link
-            to={`/investigation?incident_id=${incident.id}`}
-            className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-lg shadow-indigo-600/30 transition"
-          >
-            <Bot className="w-4 h-4" />
-            AI Root-Cause Investigation
-          </Link>
-        </div>
-      </div>
+        <Link to={`/investigation?incident_id=${incident.id}`} className="flex-shrink-0">
+          <Button variant="primary" size="md">
+            <Bot className="w-4 h-4" aria-hidden="true" />
+            <span>AI Root-Cause Investigation</span>
+          </Button>
+        </Link>
+      </Card>
 
-      {/* Timeline Section */}
-      <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800">
-        <h2 className="text-sm font-semibold text-white mb-4 flex items-center gap-2">
-          <Clock className="w-4 h-4 text-indigo-400" />
-          Incident Event Timeline
+      <Card className="p-6">
+        <h2 className="text-base font-semibold text-ink-1 mb-4 flex items-center gap-2">
+          <Clock className="w-4 h-4 text-ink-3" aria-hidden="true" />
+          <span>Incident Event Timeline</span>
         </h2>
 
         <div className="space-y-4">
           {incident.timeline.map((t) => (
-            <div key={t.id} className="relative pl-6 pb-2 border-l border-slate-800 last:border-l-0">
-              <div className={`absolute -left-1.5 top-0.5 h-3 w-3 rounded-full border-2 border-slate-900 ${
-                t.entry_type === 'ALERT' ? 'bg-rose-500' :
-                t.entry_type === 'ACTION_EXECUTED' ? 'bg-emerald-400' :
-                t.entry_type === 'INVESTIGATION_NOTE' ? 'bg-indigo-400' : 'bg-slate-500'
-              }`} />
-              <div className="flex items-center justify-between">
-                <div className="text-xs font-semibold text-slate-200">{t.title}</div>
-                <div className="text-[10px] font-mono text-slate-500">{new Date(t.timestamp).toLocaleString()}</div>
+            <div key={t.id} className="relative pl-5 pb-2 border-l border-border last:border-l-0">
+              <div
+                className={`absolute -left-1.5 top-1 h-2.5 w-2.5 rounded-full border-2 border-surface ${
+                  t.entry_type === 'ALERT'
+                    ? 'bg-semantic-critical'
+                    : t.entry_type === 'ACTION_EXECUTED'
+                    ? 'bg-semantic-ok'
+                    : t.entry_type === 'INVESTIGATION_NOTE'
+                    ? 'bg-accent'
+                    : 'bg-ink-3'
+                }`}
+                aria-hidden="true"
+              />
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+                <div className="text-sm font-medium text-ink-1">{t.title}</div>
+                <div className="text-xs font-mono text-ink-3 tabular-nums">
+                  {new Date(t.timestamp).toLocaleString()}
+                </div>
               </div>
-              <div className="text-xs text-slate-400 mt-1 font-mono">{t.description}</div>
+              {t.description && <div className="text-xs text-ink-2 mt-1">{t.description}</div>}
             </div>
           ))}
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

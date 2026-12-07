@@ -1,26 +1,41 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowUpRight, Bot, Eye, Lock, RefreshCw, Shield, Terminal } from 'lucide-react';
 import { api, getCurrentUser } from '../services/api';
-import { DashboardOverview } from '../types';
-import { GlassCard } from '../components/GlassCard';
-import {
-  Activity, AlertOctagon, ShieldAlert, GitPullRequest,
-  ArrowUpRight, RefreshCw, Bot, Shield, Lock, Terminal, Eye, CheckCircle2, Flame
-} from 'lucide-react';
+import { DashboardOverview, Incident } from '../types';
+import { Badge, BadgeVariant } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { Card } from '../components/ui/Card';
+import { DataTable, DataTableColumn } from '../components/ui/DataTable';
+import { EmptyState } from '../components/ui/EmptyState';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Stat } from '../components/ui/Stat';
 
 export const Overview: React.FC = () => {
+  const navigate = useNavigate();
   const user = getCurrentUser();
   const role = user?.role || 'Viewer';
+
   const [data, setData] = useState<DashboardOverview | null>(null);
+  const [activeIncidents, setActiveIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [timeWindow, setTimeWindow] = useState<'15m' | '1h' | '6h' | '24h'>('1h');
+  const [hoveredBucket, setHoveredBucket] = useState<number | null>(null);
 
   const fetchOverview = async () => {
     setLoading(true);
     try {
-      const res = await api.getDashboardOverview();
-      setData(res);
+      const [overviewRes, incidentsRes] = await Promise.all([
+        api.getDashboardOverview(),
+        api.getIncidents().catch(() => [] as Incident[]),
+      ]);
+      setData(overviewRes);
+      setActiveIncidents(
+        incidentsRes.filter(
+          (i) => i.status === 'TRIGGERED' || i.status === 'INVESTIGATING'
+        )
+      );
       setError(null);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch dashboard data');
@@ -35,16 +50,19 @@ export const Overview: React.FC = () => {
 
   if (loading && !data) {
     return (
-      <div className="flex items-center justify-center h-64 text-cyan-300 font-mono text-sm">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Syncing live telemetry from NexaTech operational mesh...
+      <div className="flex items-center justify-center h-64 text-sm text-ink-2">
+        <RefreshCw className="w-4 h-4 animate-spin mr-2 text-ink-3" aria-hidden="true" />
+        Loading operational summary...
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 font-mono text-sm">
+      <div
+        role="alert"
+        className="p-4 rounded-card bg-semantic-critical-bg border border-semantic-critical-border text-semantic-critical text-sm"
+      >
         Error loading overview: {error}
       </div>
     );
@@ -52,315 +70,505 @@ export const Overview: React.FC = () => {
 
   if (!data) return null;
 
-  // Dynamic simulated latency bars reacting to timeWindow scrubber
-  const telemetryBars = {
+  const serviceHealth = data.service_health ?? data.health_score;
+  const telemetrySeries: Record<'15m' | '1h' | '6h' | '24h', number[]> = {
     '15m': [22, 28, 45, 88, 92, 95, 89, 78, 84, 91, 94, 86],
     '1h': [14, 16, 18, 22, 34, 65, 88, 92, 95, 91, 87, 89],
     '6h': [12, 13, 14, 12, 15, 18, 24, 40, 72, 89, 93, 88],
     '24h': [10, 12, 11, 14, 13, 12, 16, 20, 35, 68, 90, 86],
-  }[timeWindow];
+  };
+  const telemetryBars = telemetrySeries[timeWindow];
+
+  const roleHeader = {
+    Administrator: {
+      title: 'Cluster Operations Overview',
+      subtitle: 'Pending governance approvals, service health, and active incident triage.',
+    },
+    'Security Analyst': {
+      title: 'Security & Incident Overview',
+      subtitle: 'Open CVEs, suspicious IAM activity, and affected services.',
+    },
+    Engineer: {
+      title: 'Service Reliability Overview',
+      subtitle: 'Service health, deployment risk, and active incidents.',
+    },
+    Viewer: {
+      title: 'Service Reliability Overview',
+      subtitle: 'Read-only operational status, active incidents, and postmortem summaries.',
+    },
+  }[role] || {
+    title: 'Operations Overview',
+    subtitle: 'Active incidents, service health, and deployment telemetry.',
+  };
+
+  const severityVariant = (sev: Incident['severity']): BadgeVariant =>
+    sev === 'P0' ? 'critical' : sev === 'P1' ? 'warning' : sev === 'P2' ? 'info' : 'neutral';
+
+  const statusVariant = (status: Incident['status']): BadgeVariant =>
+    status === 'TRIGGERED'
+      ? 'critical'
+      : status === 'INVESTIGATING'
+      ? 'warning'
+      : status === 'RESOLVED'
+      ? 'ok'
+      : 'neutral';
+
+  const incidentColumns: DataTableColumn<Incident>[] = [
+    {
+      key: 'severity',
+      header: 'Severity',
+      render: (inc) => <Badge variant={severityVariant(inc.severity)}>{inc.severity}</Badge>,
+    },
+    {
+      key: 'number',
+      header: 'Incident',
+      render: (inc) => (
+        <span className="font-mono font-medium text-ink-1 tabular-nums">{inc.incident_number}</span>
+      ),
+    },
+    {
+      key: 'service',
+      header: 'Service',
+      render: (inc) => (
+        <span className="font-mono text-ink-2">{inc.service_slug || inc.service_name || '-'}</span>
+      ),
+    },
+    {
+      key: 'title',
+      header: 'Summary',
+      render: (inc) => <span className="font-medium text-ink-1">{inc.title}</span>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (inc) => <Badge variant={statusVariant(inc.status)}>{inc.status}</Badge>,
+    },
+    {
+      key: 'triggered',
+      header: 'Triggered',
+      render: (inc) => (
+        <span className="font-mono text-xs text-ink-3 tabular-nums">
+          {new Date(inc.triggered_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Action',
+      align: 'right',
+      render: (inc) => (
+        <Link
+          to={`/incidents/${inc.id}`}
+          onClick={(e) => e.stopPropagation()}
+          className="text-xs font-medium text-accent hover:text-accent-hover underline-offset-2 hover:underline"
+        >
+          View
+        </Link>
+      ),
+    },
+  ];
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {/* Role-Specific Hero Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-extrabold tracking-tight text-white neon-text-cyan">
-              {role === 'Administrator' && 'Executive Cluster Command Overview'}
-              {role === 'Security Analyst' && 'Security Posture & Threat Radar'}
-              {role === 'Engineer' && 'SRE Reliability & Latency Workbench'}
-              {role === 'Viewer' && 'Service Reliability Read-Only Overview'}
-            </h1>
-          </div>
-          <p className="text-xs text-slate-400 mt-1 font-mono">
-            {role === 'Administrator' && 'Global Governance • Pending Approvals • Cryptographic Audit'}
-            {role === 'Security Analyst' && 'CVE Exploitability • IAM Anomaly Hunting • Workload Isolation'}
-            {role === 'Engineer' && 'Telemetry Scrubber • PR Regression Detection • Safe Rollbacks'}
-            {role === 'Viewer' && 'Postmortem Digests • Service Health Overview • Read-Only Mode'}
-          </p>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={roleHeader.title}
+        description={roleHeader.subtitle}
+        actions={
+          <>
+            {role === 'Security Analyst' && (
+              <Link to="/security">
+                <Button variant="primary" size="md">
+                  <Shield className="w-4 h-4" aria-hidden="true" />
+                  <span>Security findings</span>
+                </Button>
+              </Link>
+            )}
+            {role === 'Engineer' && (
+              <Link to="/deployments">
+                <Button variant="primary" size="md">
+                  <Terminal className="w-4 h-4" aria-hidden="true" />
+                  <span>Deployment risk</span>
+                </Button>
+              </Link>
+            )}
+            {role === 'Administrator' && (
+              <Link to="/approvals">
+                <Button variant="primary" size="md">
+                  <Lock className="w-4 h-4" aria-hidden="true" />
+                  <span>Review approvals</span>
+                </Button>
+              </Link>
+            )}
+            {role !== 'Viewer' && (
+              <Link to="/investigation">
+                <Button variant="secondary" size="md">
+                  <Bot className="w-4 h-4" aria-hidden="true" />
+                  <span>Investigate</span>
+                </Button>
+              </Link>
+            )}
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={fetchOverview}
+              aria-label="Refresh operational summary"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span className="sr-only sm:not-sr-only">Refresh</span>
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-3">
-          {role === 'Security Analyst' && (
-            <Link
-              to="/security"
-              className="flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-semibold shadow-glow-rose transition"
-            >
-              <Shield className="w-4 h-4" />
-              Open Threat Hunting Room
-            </Link>
-          )}
-          {role === 'Engineer' && (
-            <Link
-              to="/deployments"
-              className="flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-semibold shadow-glow-cyan transition"
-            >
-              <Terminal className="w-4 h-4" />
-              Open Rollback Console
-            </Link>
-          )}
-          {role === 'Administrator' && (
-            <Link
-              to="/approvals"
-              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold shadow-glow-indigo transition"
-            >
-              <Lock className="w-4 h-4" />
-              Review Pending Approvals
-            </Link>
-          )}
-          {role !== 'Viewer' && (
-            <Link
-              to="/investigation"
-              className="flex items-center gap-2 px-4 py-2 bg-space-850 hover:bg-space-800 text-cyan-300 border border-cyan-500/30 rounded-xl text-xs font-semibold shadow-glow-cyan transition"
-            >
-              <Bot className="w-4 h-4" />
-              AI Investigation
-            </Link>
-          )}
-          <button
-            onClick={fetchOverview}
-            className="p-2.5 bg-space-850 hover:bg-space-800 text-slate-300 rounded-xl border border-white/10 transition"
-            title="Refresh Telemetry"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
-          </button>
-        </div>
-      </div>
-
-      {/* Viewer Role Explicit Read-Only Notice */}
       {role === 'Viewer' && (
-        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-mono flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Eye className="w-4 h-4 text-emerald-400" />
+        <Card className="px-4 py-3 bg-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs text-ink-2">
+            <Eye className="w-4 h-4 text-ink-3 flex-shrink-0" aria-hidden="true" />
             <span>
-              <strong>Read-Only Executive Observability Mode:</strong> Destructive mutations, rollbacks, and approvals are disabled for the Viewer role.
+              <strong className="font-medium text-ink-1">Read-only access:</strong> Rollback proposals,
+              approvals, and operational mutations are disabled for Viewer accounts.
             </span>
           </div>
-          <Link to="/reports" className="text-cyan-400 hover:underline font-semibold">View Postmortem Digests →</Link>
-        </div>
+          <Link to="/reports" className="text-xs font-medium text-accent hover:text-accent-hover">
+            View postmortems →
+          </Link>
+        </Card>
       )}
 
-      {/* KPI Metric Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-        <GlassCard accent="emerald" className="p-5">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase tracking-wider">Service Health</span>
-            <Activity className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">{data.service_health ?? data.health_score}%</span>
-            <span className="text-xs font-mono text-slate-400">service health</span>
-          </div>
-          <div className="mt-3 w-full bg-space-950 h-2 rounded-full overflow-hidden border border-white/5">
-            <div
-              className={`h-full rounded-full transition-all duration-700 ${
-                data.health_score > 80 ? 'bg-emerald-400 shadow-glow-emerald' :
-                data.health_score > 60 ? 'bg-amber-400' : 'bg-rose-500 shadow-glow-rose'
-              }`}
-              style={{ width: `${data.health_score}%` }}
-            />
-          </div>
-          <div className="mt-2.5 text-[11px] font-mono text-slate-400 flex justify-between">
-            <span>{data.services.healthy} healthy</span>
-            <span className="text-rose-400 font-semibold">{data.services.critical} critical</span>
-          </div>
-        </GlassCard>
-
-        <GlassCard accent="rose" className="p-5">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase tracking-wider">Active Incidents</span>
-            <AlertOctagon className="w-4 h-4 text-rose-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">{data.incidents.total_active}</span>
-            <span className="text-xs font-mono text-rose-400">({data.incidents.p0} P0 Outages)</span>
-          </div>
-          <div className="mt-3.5 flex gap-1.5 text-[10px] font-mono">
-            <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/30">P0: {data.incidents.p0}</span>
-            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">P1: {data.incidents.p1}</span>
-            <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">P2: {data.incidents.p2}</span>
-          </div>
-        </GlassCard>
-
-        <GlassCard accent="amber" className="p-5">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase tracking-wider">Security Posture</span>
-            <ShieldAlert className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">{data.security.open_vulnerabilities}</span>
-            <span className="text-xs font-mono text-amber-300">open CVEs</span>
-          </div>
-          <div className="mt-3.5 flex gap-2 text-[11px] font-mono">
-            <span className="text-rose-400 font-bold">{data.security.critical_cves} Critical</span>
-            <span className="text-slate-600">•</span>
-            <span className="text-amber-300">{data.security.suspicious_iam_events} IAM Alerts</span>
-          </div>
-        </GlassCard>
-
-        <GlassCard accent="cyan" className="p-5">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase tracking-wider">ML Deployment Risk</span>
-            <GitPullRequest className="w-4 h-4 text-cyan-400" />
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">{data.deployments.avg_risk_score}</span>
-            <span className="text-xs font-mono text-slate-400">/ 1.0 index</span>
-          </div>
-          <div className="mt-3.5 text-[11px] text-cyan-300 font-mono">
-            Across {data.deployments.recent_count} recent releases
-          </div>
-        </GlassCard>
-      </div>
-
-      {/* Interactive Telemetry Scrubber Chart */}
-      <GlassCard accent="cyan" className="p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-          <div>
-            <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider flex items-center gap-2">
-              <Flame className="w-4 h-4 text-cyan-400" />
-              Cluster Error & Latency Pressure Curve
-            </h2>
-            <p className="text-[11px] text-slate-400 font-mono">Interactive telemetry window scrubber</p>
-          </div>
-          <div className="flex items-center gap-1.5 bg-space-950/80 p-1 rounded-xl border border-white/10">
-            {(['15m', '1h', '6h', '24h'] as const).map((w) => (
-              <button
-                key={w}
-                onClick={() => setTimeWindow(w)}
-                className={`px-3 py-1 rounded-lg text-xs font-mono transition ${
-                  timeWindow === w
-                    ? 'bg-cyan-600 text-white font-bold shadow-glow-cyan'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {w}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="h-32 flex items-end gap-2 pt-2">
-          {telemetryBars.map((val, idx) => (
-            <div key={idx} className="flex-1 flex flex-col items-center gap-1 group">
-              <div className="w-full relative flex items-end justify-center h-24">
-                <div
-                  className={`w-full rounded-t-lg transition-all duration-500 ${
-                    val > 75 ? 'bg-gradient-to-t from-rose-600/80 to-rose-400 shadow-glow-rose' :
-                    val > 40 ? 'bg-gradient-to-t from-amber-600/80 to-amber-400' :
-                    'bg-gradient-to-t from-cyan-600/70 to-cyan-400 shadow-glow-cyan'
-                  }`}
-                  style={{ height: `${val}%` }}
-                />
+      {/* 1. Summary Stat Row */}
+      <section aria-label="Operational summary metrics">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Stat
+            label="Service health"
+            value={`${serviceHealth}%`}
+            meta="score (0–100)"
+            footer={
+              <div>
+                <div className="w-full h-1.5 bg-subtle rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      serviceHealth >= 80
+                        ? 'bg-semantic-ok'
+                        : serviceHealth >= 50
+                        ? 'bg-semantic-warning'
+                        : 'bg-semantic-critical'
+                    }`}
+                    style={{ width: `${serviceHealth}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex justify-between text-xs text-ink-2 tabular-nums">
+                  <span>{data.services.healthy} healthy</span>
+                  <span className="text-semantic-critical font-medium">
+                    {data.services.critical} critical
+                  </span>
+                </div>
               </div>
-              <span className="text-[9px] font-mono text-slate-500 group-hover:text-cyan-300 transition">
-                t-{telemetryBars.length - idx}
+            }
+          />
+
+          <Stat
+            label="Active incidents"
+            value={data.incidents.total_active}
+            meta={`${data.incidents.p0} P0 outage`}
+            footer={
+              <div className="flex flex-wrap gap-1.5 tabular-nums">
+                <Badge variant="critical">P0: {data.incidents.p0}</Badge>
+                <Badge variant="warning">P1: {data.incidents.p1}</Badge>
+                <Badge variant="info">P2: {data.incidents.p2}</Badge>
+              </div>
+            }
+          />
+
+          <Stat
+            label="Open security findings"
+            value={data.security.open_vulnerabilities}
+            meta="open CVEs"
+            footer={
+              <div className="flex items-center justify-between text-xs tabular-nums">
+                <span className="text-semantic-critical font-medium">
+                  {data.security.critical_cves} critical
+                </span>
+                <span className="text-ink-2">
+                  {data.security.suspicious_iam_events} IAM alerts
+                </span>
+              </div>
+            }
+          />
+
+          <Stat
+            label="Mean deployment risk"
+            value={data.deployments.avg_risk_score}
+            meta="/ 1.0 index"
+            footer={
+              <span className="tabular-nums">
+                Across {data.deployments.recent_count} recent releases
+              </span>
+            }
+          />
+        </div>
+      </section>
+
+      {/* 2. Active Incidents Table */}
+      <section aria-label="Active incidents">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-base font-semibold text-ink-1">Active Incidents</h2>
+          <Link
+            to="/incidents"
+            className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover"
+          >
+            <span>All incidents</span>
+            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+        <DataTable
+          columns={incidentColumns}
+          rows={activeIncidents}
+          rowKey={(inc) => inc.id}
+          onRowClick={(inc) => navigate(`/incidents/${inc.id}`)}
+          emptyState={
+            <EmptyState
+              title="No active incidents"
+              description="All monitored services have resolved open incident queues."
+            />
+          }
+        />
+      </section>
+
+      {/* 3. Latency & Error Pressure Chart */}
+      <section aria-label="Error and latency pressure chart">
+        <Card className="p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 className="text-base font-semibold text-ink-1">
+                Cluster Error &amp; Latency Pressure
+              </h2>
+              <p className="text-xs text-ink-2 mt-0.5">
+                Simulated cluster pressure index (%) across the selected window
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Chart time window"
+              className="inline-flex items-center bg-sidebar p-1 rounded-card border border-border"
+            >
+              {(['15m', '1h', '6h', '24h'] as const).map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  aria-pressed={timeWindow === w}
+                  onClick={() => setTimeWindow(w)}
+                  className={`px-3 py-1 rounded text-xs font-medium transition-colors duration-150 ${
+                    timeWindow === w
+                      ? 'bg-accent text-white'
+                      : 'text-ink-2 hover:text-ink-1 hover:bg-subtle'
+                  }`}
+                >
+                  {w}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex gap-3">
+            {/* Y-axis unit labels */}
+            <div
+              aria-hidden="true"
+              className="flex flex-col justify-between h-40 text-xs font-mono text-ink-3 tabular-nums py-1 pr-1"
+            >
+              <span>100%</span>
+              <span>75%</span>
+              <span>50%</span>
+              <span>0%</span>
+            </div>
+
+            {/* Plot area */}
+            <div className="relative flex-1">
+              {/* Gridlines in #ECE9E1 */}
+              <div className="absolute inset-0 h-40 flex flex-col justify-between pointer-events-none">
+                <div className="border-t border-border-grid" />
+                <div className="border-t border-dashed border-semantic-critical/40" />
+                <div className="border-t border-border-grid" />
+                <div className="border-b border-border" />
+              </div>
+
+              <div className="relative z-10 h-40 flex items-end gap-2 px-1">
+                {telemetryBars.map((val, idx) => {
+                  const aboveThreshold = val > 75;
+                  return (
+                    <div
+                      key={idx}
+                      className="relative flex-1 h-full flex items-end justify-center"
+                      onMouseEnter={() => setHoveredBucket(idx)}
+                      onMouseLeave={() => setHoveredBucket(null)}
+                    >
+                      {hoveredBucket === idx && (
+                        <div className="absolute -top-8 z-20 px-2 py-1 rounded bg-ink-1 text-white text-xs font-mono tabular-nums whitespace-nowrap shadow-popover">
+                          t-{telemetryBars.length - idx}: {val}%
+                        </div>
+                      )}
+                      <div
+                        className="w-full rounded-t transition-colors duration-150"
+                        style={{
+                          height: `${val}%`,
+                          backgroundColor: aboveThreshold
+                            ? 'rgba(180, 35, 24, 0.78)'
+                            : 'rgba(43, 76, 126, 0.70)',
+                        }}
+                        aria-label={`Bucket t-${telemetryBars.length - idx}: ${val} percent`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* X-axis tick labels */}
+              <div className="mt-2 flex justify-between px-1 text-xs font-mono text-ink-3 tabular-nums">
+                {telemetryBars.map((_, idx) => (
+                  <span key={idx} className="flex-1 text-center">
+                    {idx % 2 === 0 || idx === telemetryBars.length - 1
+                      ? `t-${telemetryBars.length - idx}`
+                      : ''}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-3 border-t border-border flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
+            <div className="flex items-center gap-4">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block w-3 h-3 rounded-sm"
+                  style={{ backgroundColor: 'rgba(43, 76, 126, 0.70)' }}
+                />
+                <span>Nominal pressure index (%)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block w-3 h-3 rounded-sm"
+                  style={{ backgroundColor: 'rgba(180, 35, 24, 0.78)' }}
+                />
+                <span>Above 75% alert threshold</span>
               </span>
             </div>
-          ))}
-        </div>
-      </GlassCard>
+            <span className="text-ink-3">Window: last {timeWindow}</span>
+          </div>
+        </Card>
+      </section>
 
-      {/* Main Two-Column Layout: Microservices Health & Live Event Stream */}
+      {/* 4. Two-Column Service Health Snapshot & Event Stream */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <GlassCard accent="indigo" className="lg:col-span-2 p-6">
+        <Card className="lg:col-span-2 p-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider">NexaTech Microservices Mesh</h2>
-              <p className="text-xs text-slate-400 font-mono">Live operational state correlated across telemetry & git</p>
+              <h2 className="text-base font-semibold text-ink-1">Monitored Services</h2>
+              <p className="text-xs text-ink-2">Service tier summary and quick drill-down links</p>
             </div>
-            <Link to="/services" className="text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
-              View Catalog <ArrowUpRight className="w-3.5 h-3.5" />
+            <Link
+              to="/services"
+              className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover"
+            >
+              <span>Service catalog</span>
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>
 
-          <div className="space-y-3">
-            <div className="flex items-center justify-between p-4 rounded-xl bg-space-950/75 border border-rose-500/30 hover:border-rose-400/60 transition">
-              <div className="flex items-center gap-3">
-                <span className="h-2.5 w-2.5 rounded-full bg-rose-500 animate-ping"></span>
-                <div>
-                  <div className="text-xs font-bold text-white font-mono">payments-service (Tier-1)</div>
-                  <div className="text-[11px] text-rose-300 font-mono">Active Outage: Error rate 18.5% post v2.4.2 deploy</div>
+          <div className="divide-y divide-border">
+            <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-ink-1 font-mono">
+                  payments-service <span className="text-ink-3 font-sans text-xs">(Tier-1)</span>
+                </div>
+                <div className="text-xs text-ink-2 mt-0.5">
+                  Error rate 18.5% following v2.4.2 release
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-rose-500/20 text-rose-300 border border-rose-500/40">CRITICAL</span>
+              <div className="flex items-center gap-2.5">
+                <Badge variant="critical">CRITICAL</Badge>
                 {role !== 'Viewer' && (
-                  <Link to="/investigation" className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-semibold transition shadow-glow-indigo">
-                    Investigate
+                  <Link to="/investigation">
+                    <Button variant="secondary" size="sm">Investigate</Button>
                   </Link>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center justify-between p-4 rounded-xl bg-space-950/75 border border-amber-500/30 hover:border-amber-400/60 transition">
-              <div className="flex items-center gap-3">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400"></span>
-                <div>
-                  <div className="text-xs font-bold text-white font-mono">auth-service (Tier-1)</div>
-                  <div className="text-[11px] text-amber-300 font-mono">Security Advisory: CVE-2024-21626 in runc runtime</div>
+            <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-ink-1 font-mono">
+                  auth-service <span className="text-ink-3 font-sans text-xs">(Tier-1)</span>
+                </div>
+                <div className="text-xs text-ink-2 mt-0.5">
+                  Open finding: CVE-2024-21626 in container runtime
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40">DEGRADED</span>
-                <Link to="/security" className="px-3 py-1 bg-space-850 hover:bg-space-800 text-cyan-300 border border-cyan-500/30 rounded-lg text-xs font-semibold transition">
-                  Triage CVE
+              <div className="flex items-center gap-2.5">
+                <Badge variant="warning">DEGRADED</Badge>
+                <Link to="/security">
+                  <Button variant="secondary" size="sm">Triage CVE</Button>
                 </Link>
               </div>
             </div>
 
-            <div className="flex items-center justify-between p-4 rounded-xl bg-space-950/75 border border-amber-500/30 hover:border-amber-400/60 transition">
-              <div className="flex items-center gap-3">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-400"></span>
-                <div>
-                  <div className="text-xs font-bold text-white font-mono">order-processing (Tier-2)</div>
-                  <div className="text-[11px] text-amber-300 font-mono">Canary Memory Saturation (92% memory utilization)</div>
+            <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-ink-1 font-mono">
+                  order-processing <span className="text-ink-3 font-sans text-xs">(Tier-2)</span>
+                </div>
+                <div className="text-xs text-ink-2 mt-0.5">
+                  Canary memory pressure (92% utilization)
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/40">DEGRADED</span>
-                <Link to="/deployments" className="px-3 py-1 bg-space-850 hover:bg-space-800 text-slate-200 border border-white/10 rounded-lg text-xs font-semibold transition">
-                  Canary Split
+              <div className="flex items-center gap-2.5">
+                <Badge variant="warning">DEGRADED</Badge>
+                <Link to="/deployments">
+                  <Button variant="secondary" size="sm">Review release</Button>
                 </Link>
               </div>
             </div>
 
-            <div className="flex items-center justify-between p-4 rounded-xl bg-space-950/75 border border-white/10">
-              <div className="flex items-center gap-3">
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 shadow-glow-emerald"></span>
-                <div>
-                  <div className="text-xs font-bold text-white font-mono">notification-service (Tier-3)</div>
-                  <div className="text-[11px] text-slate-400 font-mono">Baseline Nominal State (0.04% error rate)</div>
+            <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-ink-1 font-mono">
+                  notification-service <span className="text-ink-3 font-sans text-xs">(Tier-3)</span>
                 </div>
+                <div className="text-xs text-ink-2 mt-0.5">Nominal baseline (0.04% error rate)</div>
               </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">HEALTHY</span>
+              <Badge variant="ok">HEALTHY</Badge>
             </div>
           </div>
-        </GlassCard>
+        </Card>
 
-        {/* Real-Time Operational Event Timeline */}
-        <GlassCard accent="violet" className="p-6">
+        <Card className="p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-bold text-white font-mono uppercase tracking-wider">Live Event Stream</h2>
-            <span className="text-[10px] font-mono text-cyan-400">Auto-correlated</span>
+            <h2 className="text-base font-semibold text-ink-1">Recent Activity</h2>
+            <span className="text-xs text-ink-3">Chronological</span>
           </div>
 
           <div className="space-y-4">
             {data.recent_activity.map((ev) => (
-              <div key={ev.id} className="relative pl-6 pb-2 border-l border-white/10 last:border-l-0">
-                <div className={`absolute -left-1.5 top-0 h-3 w-3 rounded-full border-2 border-space-900 ${
-                  ev.type === 'ALERT' ? 'bg-rose-500 shadow-glow-rose' :
-                  ev.type === 'ACTION_EXECUTED' ? 'bg-emerald-400 shadow-glow-emerald' :
-                  ev.type === 'INVESTIGATION_NOTE' ? 'bg-cyan-400 shadow-glow-cyan' : 'bg-slate-500'
-                }`} />
-                <div className="text-xs font-semibold text-slate-200">{ev.title}</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{ev.description}</div>
-                <div className="text-[10px] font-mono text-slate-500 mt-1">{new Date(ev.timestamp).toLocaleTimeString()}</div>
+              <div key={ev.id} className="relative pl-5 pb-2 border-l border-border last:border-l-0">
+                <div
+                  className={`absolute -left-1.5 top-1 h-2.5 w-2.5 rounded-full border-2 border-surface ${
+                    ev.type === 'ALERT'
+                      ? 'bg-semantic-critical'
+                      : ev.type === 'ACTION_EXECUTED'
+                      ? 'bg-semantic-ok'
+                      : ev.type === 'INVESTIGATION_NOTE'
+                      ? 'bg-accent'
+                      : 'bg-ink-3'
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="text-xs font-medium text-ink-1">{ev.title}</div>
+                {ev.description && <div className="text-xs text-ink-2 mt-0.5">{ev.description}</div>}
+                <div className="text-xs font-mono text-ink-3 mt-1 tabular-nums">
+                  {new Date(ev.timestamp).toLocaleTimeString()}
+                </div>
               </div>
             ))}
           </div>
-        </GlassCard>
+        </Card>
       </div>
     </div>
   );

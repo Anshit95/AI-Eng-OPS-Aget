@@ -70,14 +70,14 @@ export const Overview: React.FC = () => {
               {role === 'Administrator' && 'Executive Cluster Command Overview'}
               {role === 'Security Analyst' && 'Security Posture & Threat Radar'}
               {role === 'Engineer' && 'SRE Reliability & Latency Workbench'}
-              {role === 'Viewer' && 'Executive Reliability & SLA Portal'}
+              {role === 'Viewer' && 'Service Reliability Read-Only Overview'}
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1 font-mono">
             {role === 'Administrator' && 'Global Governance • Pending Approvals • Cryptographic Audit'}
             {role === 'Security Analyst' && 'CVE Exploitability • IAM Anomaly Hunting • Workload Isolation'}
             {role === 'Engineer' && 'Telemetry Scrubber • PR Regression Detection • Safe Rollbacks'}
-            {role === 'Viewer' && '99.98% SLA Uptime Target • Postmortem Digests • Read-Only Mode'}
+            {role === 'Viewer' && 'Postmortem Digests • Service Health Overview • Read-Only Mode'}
           </p>
         </div>
 
@@ -145,12 +145,12 @@ export const Overview: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
         <GlassCard accent="emerald" className="p-5">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono text-slate-400 uppercase tracking-wider">System Health</span>
+            <span className="text-xs font-mono text-slate-400 uppercase tracking-wider">Service Health</span>
             <Activity className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-white">{data.health_score}%</span>
-            <span className="text-xs font-mono text-slate-400">weighted SLA</span>
+            <span className="text-3xl font-extrabold text-white">{data.service_health ?? data.health_score}%</span>
+            <span className="text-xs font-mono text-slate-400">service health</span>
           </div>
           <div className="mt-3 w-full bg-space-950 h-2 rounded-full overflow-hidden border border-white/5">
             <div

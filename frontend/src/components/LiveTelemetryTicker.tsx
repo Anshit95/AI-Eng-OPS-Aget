@@ -52,7 +52,7 @@ export const LiveTelemetryTicker: React.FC = () => {
             <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${isRunning ? 'bg-cyan-400' : 'bg-slate-500'} opacity-75`}></span>
             <span className={`relative inline-flex rounded-full h-2 w-2 ${isRunning ? 'bg-cyan-400' : 'bg-slate-500'}`}></span>
           </span>
-          <span className="text-[11px] tracking-wider uppercase">Live Telemetry</span>
+          <span className="text-[11px] tracking-wider uppercase">Simulated data</span>
         </div>
 
         <div className="h-3 w-px bg-white/15" />
@@ -90,7 +90,7 @@ export const LiveTelemetryTicker: React.FC = () => {
         >
           {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
         </button>
-        <span className="text-[10px] text-slate-500">60 Hz Sync</span>
+        <span className="text-[10px] text-slate-500">Simulator</span>
       </div>
     </div>
   );

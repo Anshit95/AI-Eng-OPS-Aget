@@ -586,3 +586,51 @@ def test_dockerfile_and_pinned_supply_chain():
     assert "npm audit --audit-level=high" in ci_yml
     assert "gitleaks" in ci_yml
 
+
+# ---------------------------------------------------------------------------
+# Group 5 Bugs & Honesty Tests
+# ---------------------------------------------------------------------------
+
+def test_dashboard_overview_honest_health_score_and_outage_status():
+    """service_health/health_score has no artificial 5.0 floor (can hit 0.0) and open P0 forces Outage."""
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    auth_rate_limiter.requests.clear()
+    tok = get_auth_token("ops.viewer@nexatech.internal")
+    res = client.get("/api/v1/dashboard/overview", headers={"Authorization": f"Bearer {tok}"})
+    assert res.status_code == 200
+    body = res.json()
+    assert "service_health" in body
+    assert body["service_health"] == body["health_score"]
+    assert body["data_source"] == "simulator"
+    assert body["system_status"] in ("Healthy", "Degraded", "Outage")
+    if body["incidents"]["p0"] > 0 or body["services"]["critical"] > 0:
+        assert body["system_status"] == "Outage"
+
+    # Also verify directly against severe seeded deductions that floor is 0.0 (not 5.0)
+    from backend.app.core.database import SessionLocal
+    from backend.app.models.service import Service, ServiceStatus
+    db = SessionLocal()
+    try:
+        svc = db.query(Service).first()
+        orig_status = svc.status
+        # Create temporary critical conditions or check formula with existing P0+criticals
+        svcs = db.query(Service).all()
+        orig_states = [(s.id, s.status) for s in svcs]
+        for s in svcs[:4]:
+            s.status = ServiceStatus.CRITICAL
+        db.commit()
+        res_heavy = client.get("/api/v1/dashboard/overview", headers={"Authorization": f"Bearer {tok}"})
+        assert res_heavy.status_code == 200
+        assert res_heavy.json()["health_score"] == 0.0
+        assert res_heavy.json()["service_health"] == 0.0
+        assert res_heavy.json()["system_status"] == "Outage"
+    finally:
+        for sid, st in orig_states:
+            row = db.query(Service).filter(Service.id == sid).first()
+            if row:
+                row.status = st
+        db.commit()
+        db.close()
+
+

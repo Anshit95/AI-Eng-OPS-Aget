@@ -177,6 +177,10 @@ export interface Deployment {
 
 export interface DashboardOverview {
   health_score: number;
+  service_health?: number;
+  system_status?: 'Healthy' | 'Degraded' | 'Outage';
+  data_source?: string;
+  last_updated?: string;
   services: {
     total: number;
     healthy: number;

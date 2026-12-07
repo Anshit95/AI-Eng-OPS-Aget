@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -42,15 +43,27 @@ def get_dashboard_overview(
     recent_deployments = db.query(Deployment).order_by(Deployment.created_at.desc()).limit(5).all()
     avg_risk = db.query(func.avg(Deployment.risk_score)).scalar() or 0.0
 
-    # System Health Score calculation (0 - 100%)
+    # Service Health Score calculation (true 0 - 100 scale, no artificial floor)
     deductions = (critical_services * 30) + (degraded_services * 15) + (p0_count * 25) + (critical_vulns * 10)
-    health_score = max(5.0, min(100.0, 100.0 - deductions))
+    service_health = max(0.0, min(100.0, 100.0 - deductions))
+
+    # Derive honest operational status from live DB counts
+    if p0_count > 0 or critical_services > 0:
+        system_status = "Outage"
+    elif degraded_services > 0 or len(active_incidents) > 0:
+        system_status = "Degraded"
+    else:
+        system_status = "Healthy"
 
     # Recent activity
     recent_events = db.query(IncidentTimeline).order_by(IncidentTimeline.timestamp.desc()).limit(8).all()
 
     return {
-        "health_score": round(health_score, 1),
+        "service_health": round(service_health, 1),
+        "health_score": round(service_health, 1),
+        "system_status": system_status,
+        "data_source": "simulator",
+        "last_updated": datetime.now(timezone.utc).isoformat(),
         "services": {
             "total": total_services,
             "healthy": healthy_services,

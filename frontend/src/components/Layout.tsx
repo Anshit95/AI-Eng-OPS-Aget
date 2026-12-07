@@ -18,13 +18,13 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const location = useLocation();
   const navigate = useNavigate();
   const user = getCurrentUser();
-  const [healthStatus, setHealthStatus] = useState<string>('healthy');
+  const [systemStatus, setSystemStatus] = useState<'Healthy' | 'Degraded' | 'Outage'>('Degraded');
   const [freezeActive, setFreezeActive] = useState<boolean>(false);
 
   useEffect(() => {
-    api.getHealth()
-      .then(res => setHealthStatus(res.status))
-      .catch(() => setHealthStatus('degraded'));
+    api.getDashboardOverview()
+      .then(res => setSystemStatus(res.system_status || (res.incidents.p0 > 0 ? 'Outage' : res.incidents.total_active > 0 ? 'Degraded' : 'Healthy')))
+      .catch(() => setSystemStatus('Degraded'));
 
     api.getFreezeStatus()
       .then(res => setFreezeActive(!!res.emergency_freeze_active))
@@ -73,8 +73,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       label: 'Observer',
       icon: Eye,
       badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-glow-emerald',
-      title: 'Executive Reliability & SLA Read-Only Portal',
-      subtitle: '99.98% High Availability Target • Postmortem Digests • Read-Only Mode',
+      title: 'Service Reliability Read-Only Portal',
+      subtitle: 'Service Health Summary • Postmortem Digests • Read-Only Mode',
       accentColor: 'emerald'
     }
   }[role] || {
@@ -218,10 +218,14 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 </div>
               )}
 
-              {/* System Health Status */}
+              {/* Derived System Status */}
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-space-850/80 border border-white/10 text-xs">
-                <span className={`h-2 w-2 rounded-full ${healthStatus === 'healthy' ? 'bg-emerald-400 shadow-glow-emerald animate-pulse' : 'bg-amber-400'}`}></span>
-                <span className="text-slate-300 font-mono text-[11px]">System: {healthStatus.toUpperCase()}</span>
+                <span className={`h-2 w-2 rounded-full ${
+                  systemStatus === 'Outage' ? 'bg-rose-500' :
+                  systemStatus === 'Degraded' ? 'bg-amber-400' :
+                  'bg-emerald-400'
+                }`}></span>
+                <span className="text-slate-300 font-mono text-[11px]">Status: {systemStatus}</span>
               </div>
 
               <div className="hidden lg:block text-xs font-mono text-slate-400 border-l border-white/10 pl-4">

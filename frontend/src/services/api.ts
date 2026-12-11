@@ -288,12 +288,14 @@ export const api = {
       onToken?: (text: string) => void;
       onVerified?: (finalPayload: any) => void;
       onError?: (err: string) => void;
-    }
+    },
+    signal?: AbortSignal
   ) => {
     const csrf = getCookieValue('ops_csrf_token');
     const res = await fetch(`${API_BASE}/assistant/chat`, {
       method: 'POST',
       credentials: 'include',
+      signal,
       headers: {
         'Content-Type': 'application/json',
         ...(csrf ? { 'X-CSRF-Token': csrf } : {}),

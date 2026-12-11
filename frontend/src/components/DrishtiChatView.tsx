@@ -1,12 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
   ChevronDown,
   ChevronRight,
+  RotateCcw,
   Send,
   ShieldCheck,
+  Square,
   ThumbsDown,
   ThumbsUp,
   Wrench,
@@ -33,6 +35,7 @@ export interface DrishtiMessageUI {
   cost_usd?: number;
   latency_ms?: number;
   feedback?: number | null;
+  failed?: boolean;
 }
 
 interface DrishtiChatViewProps {
@@ -46,14 +49,6 @@ interface DrishtiChatViewProps {
 }
 
 const EMPTY_MESSAGES: DrishtiMessageUI[] = [];
-
-const SUGGESTED_PROMPTS = [
-  'Why is payments-service slow?',
-  'What changed in the last 2 hours?',
-  'Has this happened before?',
-  'Explain this incident for a non-technical manager',
-  'How does rollback approval work?',
-];
 
 export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
   conversationId,
@@ -71,6 +66,8 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
   const [status, setStatus] = useState<any | null>(null);
   const [expandedEvidence, setExpandedEvidence] = useState<Record<number, boolean>>({});
   const [activeConvId, setActiveConvId] = useState<number | null>(conversationId || null);
+  const [lastPrompt, setLastPrompt] = useState<string>('');
+  const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const user = getCurrentUser();
 
@@ -88,6 +85,7 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
     if (resetNonce > 0) {
       setActiveConvId(null);
       setMessages([]);
+      setLastPrompt('');
     }
   }, [resetNonce]);
 
@@ -99,13 +97,69 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, liveTools, streaming]);
 
+  const suggestedPrompts = useMemo(() => {
+    if (contextIncidentId && contextServiceSlug) {
+      return [
+        `Why is ${contextServiceSlug} impacted in Incident #${contextIncidentId}?`,
+        `What changed in ${contextServiceSlug} before this incident?`,
+        `Has ${contextServiceSlug} had a similar incident before?`,
+        'Explain this incident for a non-technical manager',
+      ];
+    }
+    if (contextServiceSlug) {
+      return [
+        `Why is ${contextServiceSlug} slow or returning errors?`,
+        `What recent deployments affected ${contextServiceSlug}?`,
+        `Are there open CVEs on ${contextServiceSlug}?`,
+        `What runbooks exist for ${contextServiceSlug}?`,
+      ];
+    }
+    if (contextIncidentId) {
+      return [
+        `Summarize Incident #${contextIncidentId} with evidence citations`,
+        'What deployments or CVEs correlate with this incident?',
+        'Has this happened before?',
+        'How does rollback approval work?',
+      ];
+    }
+    return [
+      'Why is payments-service slow?',
+      'What changed in the last 2 hours?',
+      'Has this happened before?',
+      'Explain this incident for a non-technical manager',
+      'How does rollback approval work?',
+    ];
+  }, [contextServiceSlug, contextIncidentId]);
+
+  const stopStreaming = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStreaming(false);
+    setMessages((prev) => {
+      const copy = [...prev];
+      const lastIdx = copy.length - 1;
+      if (lastIdx >= 0 && copy[lastIdx].role === 'assistant' && !copy[lastIdx].content) {
+        copy[lastIdx] = {
+          ...copy[lastIdx],
+          content: 'Generation stopped before completion.',
+          failed: true,
+        };
+      }
+      return copy;
+    });
+  };
+
   const sendQuestion = async (qText: string) => {
     const q = qText.trim();
     if (!q || streaming) return;
 
     setInput('');
+    setLastPrompt(q);
     setStreaming(true);
     setLiveTools([]);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     const userMsg: DrishtiMessageUI = { role: 'user', content: q };
     const placeholderAssistant: DrishtiMessageUI = {
@@ -173,9 +227,11 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
             });
             api.getDrishtiStatus().then(setStatus).catch(() => {});
           },
-        }
+        },
+        controller.signal
       );
     } catch (err: any) {
+      if (err?.name === 'AbortError') return;
       setMessages((prev) => {
         const copy = [...prev];
         const lastIdx = copy.length - 1;
@@ -184,11 +240,13 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
             role: 'assistant',
             content: `Error querying Drishti: ${err.message}`,
             abstained: true,
+            failed: true,
           };
         }
         return copy;
       });
     } finally {
+      abortRef.current = null;
       setStreaming(false);
       setLiveTools([]);
     }
@@ -210,6 +268,8 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
     }
   };
 
+  const isLimitedMode = status && status.execution_mode !== 'LIVE_GENAI';
+
   return (
     <Card className="flex flex-col h-full overflow-hidden">
       {/* Header */}
@@ -219,10 +279,10 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-semibold text-sm text-ink-1">Drishti</span>
-              <Badge variant={status?.execution_mode === 'LIVE_GENAI' ? 'accent' : 'neutral'}>
+              <Badge variant={status?.execution_mode === 'LIVE_GENAI' ? 'accent' : 'warning'}>
                 {status?.execution_mode === 'LIVE_GENAI'
-                  ? 'Gemini Grounded'
-                  : 'Limited Mode (No LLM)'}
+                  ? `Gemini Grounded (${status?.strong_model || 'Live'})`
+                  : 'Limited Mode (No API Key)'}
               </Badge>
             </div>
             <div className="text-xs text-ink-2">Sees the incident, proves the cause</div>
@@ -240,19 +300,28 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
         </div>
       </div>
 
-      {/* Verification Notice + Pre-Scoped Context */}
-      <div className="px-4 py-2 bg-semantic-warning-bg border-b border-semantic-warning-border flex flex-wrap items-center justify-between gap-2 text-xs text-semantic-warning">
-        <span className="flex items-center gap-1.5">
-          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-          <span>
-            AI-generated, verify before acting · Built on Gemini + Project Tools (not custom-trained)
+      {/* Honest Verification Notice + Limited Mode Setup Hint */}
+      <div className="px-4 py-2 bg-semantic-warning-bg border-b border-semantic-warning-border space-y-1 text-xs text-semantic-warning">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+            <span>
+              AI-generated, verify before acting · Built on Gemini + Project Tools (not custom-trained)
+            </span>
           </span>
-        </span>
-        {(contextServiceSlug || contextIncidentId) && (
-          <Badge variant="accent">
-            Context: {contextIncidentId ? `Incident #${contextIncidentId}` : ''}{' '}
-            {contextServiceSlug || ''}
-          </Badge>
+          {(contextServiceSlug || contextIncidentId) && (
+            <Badge variant="accent">
+              Context: {contextIncidentId ? `Incident #${contextIncidentId}` : ''}{' '}
+              {contextServiceSlug || ''}
+            </Badge>
+          )}
+        </div>
+        {isLimitedMode && (
+          <div className="text-xs text-ink-1">
+            <strong>Limited Mode:</strong> Running deterministic tool lookups &amp; hybrid RAG ($0.0000).
+            To enable Gemini synthesis, set <code className="font-mono bg-surface px-1 rounded">GEMINI_API_KEY</code> in{' '}
+            <code className="font-mono bg-surface px-1 rounded">.env</code> and restart the backend.
+          </div>
         )}
       </div>
 
@@ -276,7 +345,7 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-2 pt-2">
-              {SUGGESTED_PROMPTS.map((sp) => (
+              {suggestedPrompts.map((sp) => (
                 <button
                   key={sp}
                   type="button"
@@ -313,7 +382,7 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
               <div
                 className={`max-w-[88%] rounded-card px-4 py-3 space-y-2 border ${
                   isUser
-                    ? 'bg-accent-tint border-[#C7D7EB] text-ink-1 text-sm'
+                    ? 'bg-accent-tint border-accent/40 text-ink-1 text-sm'
                     : 'bg-surface border-border text-ink-1'
                 }`}
               >
@@ -325,10 +394,24 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
                       content={
                         m.content ||
                         (streaming && idx === messages.length - 1
-                          ? 'Inspecting tools & verifying evidence...'
+                          ? 'Waiting for streamed evidence...'
                           : '')
                       }
                     />
+
+                    {/* Retry button on failed/aborted responses */}
+                    {m.failed && lastPrompt && !streaming && (
+                      <div className="pt-1">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => sendQuestion(lastPrompt)}
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Retry question</span>
+                        </Button>
+                      </div>
+                    )}
 
                     {/* Action Proposal Card */}
                     {m.proposed_action && m.proposed_action.action_id && (
@@ -474,24 +557,41 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
           );
         })}
 
-        {streaming && liveTools.length > 0 && (
-          <div className="text-xs font-mono text-ink-2 px-3 py-2 rounded-card bg-sidebar border border-border">
-            Running tools: {liveTools.map((t) => t.tool).join(' → ')}
+        {/* Real streamed tool events */}
+        {streaming && (
+          <div className="text-xs font-mono text-ink-2 px-3 py-2 rounded-card bg-sidebar border border-border space-y-1">
+            <div className="font-medium text-ink-1">
+              {liveTools.length > 0
+                ? 'Streamed tool execution:'
+                : 'Connecting to Drishti stream...'}
+            </div>
+            {liveTools.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {liveTools.map((t, i) => (
+                  <span
+                    key={i}
+                    className="px-2 py-0.5 rounded bg-surface border border-border text-ink-1"
+                  >
+                    {t.tool} ({t.status || 'done'})
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      {/* Quick Suggested Chips when chat already started */}
+      {/* Context-Aware Suggested Follow-up Chips */}
       {messages.length > 0 && !compact && (
         <div className="px-4 py-2 border-t border-border bg-sidebar flex gap-2 overflow-x-auto">
-          {SUGGESTED_PROMPTS.map((sp) => (
+          {suggestedPrompts.map((sp) => (
             <button
               key={sp}
               type="button"
               onClick={() => sendQuestion(sp)}
               disabled={streaming}
-              className="px-2.5 py-1 rounded-full bg-surface hover:bg-subtle text-xs text-ink-2 hover:text-ink-1 border border-border whitespace-nowrap"
+              className="px-2.5 py-1 rounded-full bg-surface hover:bg-subtle text-xs text-ink-2 hover:text-ink-1 border border-border whitespace-nowrap disabled:opacity-50"
             >
               {sp}
             </button>
@@ -499,7 +599,7 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
         </div>
       )}
 
-      {/* Input Bar */}
+      {/* Input Bar with Stop & Retry */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -519,10 +619,17 @@ export const DrishtiChatView: React.FC<DrishtiChatViewProps> = ({
           placeholder="Ask Drishti about incidents, telemetry, security, or how to use this app..."
           className="flex-1 px-3 py-2 rounded-card bg-surface border border-border text-sm text-ink-1 placeholder-ink-3 focus:outline-none focus:border-accent"
         />
-        <Button type="submit" variant="primary" disabled={streaming || !input.trim()}>
-          <Send className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{streaming ? '...' : 'Ask'}</span>
-        </Button>
+        {streaming ? (
+          <Button type="button" variant="danger" onClick={stopStreaming}>
+            <Square className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Stop</span>
+          </Button>
+        ) : (
+          <Button type="submit" variant="primary" disabled={!input.trim()}>
+            <Send className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Ask</span>
+          </Button>
+        )}
       </form>
     </Card>
   );

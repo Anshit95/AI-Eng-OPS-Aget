@@ -23,6 +23,9 @@ def seed_database(reset: bool = False, seed: int = 42):
         sim = NexaTechSimulator(seed=seed)
         sim.generate_all(db)
 
+        from backend.app.rag.retriever import index_all_documents
+        index_all_documents(db, force_reindex=True)
+
         # Verification counts
         from backend.app.models.service import Service, Deployment
         from backend.app.models.user import User, Team

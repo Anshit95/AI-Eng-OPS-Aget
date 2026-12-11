@@ -7,8 +7,9 @@ from backend.app.core.config import settings
 
 # Approximate per-1M token pricing (USD) for Gemini Flash / Pro
 MODEL_PRICING_PER_1M = {
+    "gemini-3.8-flash": {"in": 0.15, "out": 0.60},
+    "gemini-3.1-pro": {"in": 1.25, "out": 5.00},
     "gemini-2.5-flash": {"in": 0.15, "out": 0.60},
-    "gemini-2.0-flash": {"in": 0.10, "out": 0.40},
     "gemini-2.5-pro": {"in": 1.25, "out": 5.00},
 }
 

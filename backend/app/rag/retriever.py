@@ -21,9 +21,10 @@ def _extract_section(content: str, chunk_index: int) -> str:
         return m.group(1).strip()
     return f"Section {chunk_index + 1}"
 
-def index_all_documents(db: Session) -> int:
-    """Compute and persist embeddings for all unindexed document chunks."""
-    chunks = db.query(DocumentChunk).filter(DocumentChunk.embedding_json == None).all()
+def index_all_documents(db: Session, force_reindex: bool = False) -> int:
+    """Compute and persist embeddings for unindexed (or all when force_reindex=True) document chunks."""
+    query = db.query(DocumentChunk)
+    chunks = query.all() if force_reindex else query.filter(DocumentChunk.embedding_json == None).all()
     count = 0
     for chunk in chunks:
         vec = embeddings_provider.get_embedding(chunk.content)

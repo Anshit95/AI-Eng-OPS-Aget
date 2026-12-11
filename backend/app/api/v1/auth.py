@@ -229,6 +229,73 @@ def logout_user(
     return {"status": "LOGGED_OUT"}
 
 
+SERVICE_ACCOUNT_EMAILS = ("svc-deploy-worker@nexatech.internal",)
+
+DEMO_ACCOUNTS = [
+    {
+        "email": "admin@nexatech.internal",
+        "role": "Administrator",
+        "name": "Admin User",
+        "summary": "Approve remediations, manage users, toggle emergency freeze, and view audit logs.",
+    },
+    {
+        "email": "lead.engineer@nexatech.internal",
+        "role": "Engineer",
+        "name": "Alex Vance",
+        "summary": "Investigate incidents, inspect logs & deployments, and propose rollbacks.",
+    },
+    {
+        "email": "sec.analyst@nexatech.internal",
+        "role": "Security Analyst",
+        "name": "Jordan Reed",
+        "summary": "Triage CVEs, hunt IAM anomalies, quarantine workloads, and revoke tokens.",
+    },
+    {
+        "email": "ops.viewer@nexatech.internal",
+        "role": "Viewer",
+        "name": "Taylor Morgan",
+        "summary": "Read-only access to dashboards, incidents, reports, and Drishti Q&A.",
+    },
+]
+
+
+@router.get("/demo-config")
+def get_demo_config():
+    """Return demo role metadata and password ONLY when DEMO_MODE is enabled outside production."""
+    env_mode = (settings.ENVIRONMENT or "development").strip().lower()
+    if not settings.DEMO_MODE or env_mode == "production":
+        return {"demo_mode": False, "accounts": []}
+    demo_pw = (settings.DEMO_USER_PASSWORD or "").strip()
+    if not demo_pw:
+        return {"demo_mode": True, "password": None, "accounts": DEMO_ACCOUNTS}
+    return {"demo_mode": True, "password": demo_pw, "accounts": DEMO_ACCOUNTS}
+
+
+@router.get("/users")
+def list_users(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List workspace human users, excluding service accounts."""
+    rows = (
+        db.query(User)
+        .filter(User.email.notin_(SERVICE_ACCOUNT_EMAILS))
+        .order_by(User.id.asc())
+        .all()
+    )
+    return [
+        {
+            "id": u.id,
+            "email": u.email,
+            "full_name": u.full_name,
+            "role": u.role.value,
+            "is_active": u.is_active,
+            "team_id": u.team_id,
+        }
+        for u in rows
+    ]
+
+
 @router.get("/me", response_model=UserResponse)
 def read_users_me(current_user: User = Depends(get_current_user)):
     return current_user

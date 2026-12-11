@@ -46,13 +46,6 @@ export const UserManagement: React.FC = () => {
       team: 'Order & Fulfillment',
       permissions: 'Read-only access to operational dashboards and telemetry',
     },
-    {
-      email: 'svc-deploy-worker@nexatech.internal',
-      name: 'CI Service Account',
-      role: 'Engineer',
-      team: 'Core Platform',
-      permissions: 'Automated CI/CD deployment pipeline execution',
-    },
   ];
 
   const roleVariant = (role: string): BadgeVariant =>

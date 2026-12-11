@@ -32,7 +32,7 @@ def seed_database(reset: bool = False, seed: int = 42):
         from backend.app.models.knowledge import Document
 
         srv_count = db.query(Service).count()
-        usr_count = db.query(User).count()
+        usr_count = db.query(User).filter(User.email != "svc-deploy-worker@nexatech.internal").count()
         dep_count = db.query(Deployment).count()
         inc_count = db.query(Incident).count()
         sec_count = db.query(SecurityFinding).count()

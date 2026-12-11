@@ -74,13 +74,27 @@ class NexaTechSimulator:
             ("lead.engineer@nexatech.internal", "Alex Vance", UserRole.ENGINEER, "Payments & Billing"),
             ("sec.analyst@nexatech.internal", "Jordan Reed", UserRole.SECURITY_ANALYST, "Identity & Security"),
             ("ops.viewer@nexatech.internal", "Taylor Morgan", UserRole.VIEWER, "Order & Fulfillment"),
-            ("svc-deploy-worker@nexatech.internal", "CI Service Account", UserRole.ENGINEER, "Core Platform")
         ]
-        demo_password = os.getenv("DEMO_USER_PASSWORD", "").strip()
+        # Prefer explicit process env override (used by tests/CLI), then Settings (.env).
+        demo_password = (os.getenv("DEMO_USER_PASSWORD", "") or settings.DEMO_USER_PASSWORD or "").strip()
         generated_ephemeral = False
         if not demo_password:
             demo_password = secrets.token_urlsafe(16)
             generated_ephemeral = True
+
+        # Clean up legacy service-account User row if present so it is never counted as a user.
+        legacy_svc_user = db.query(User).filter(User.email == "svc-deploy-worker@nexatech.internal").first()
+        if legacy_svc_user:
+            has_refs = (
+                db.query(Incident).filter(Incident.assigned_to_user_id == legacy_svc_user.id).first() is not None
+                or db.query(ActionRequest).filter(
+                    (ActionRequest.requested_by_user_id == legacy_svc_user.id)
+                    | (ActionRequest.approved_by_user_id == legacy_svc_user.id)
+                ).first() is not None
+            )
+            if not has_refs:
+                db.delete(legacy_svc_user)
+                db.flush()
 
         users = []
         default_pwd_hash = hash_password(demo_password)
@@ -93,9 +107,21 @@ class NexaTechSimulator:
                     hashed_password=default_pwd_hash,
                     role=role,
                     team_id=teams[team_name].id,
-                    is_active=True
+                    is_active=True,
+                    failed_login_attempts=0,
+                    locked_until=None,
                 )
                 db.add(user)
+                db.flush()
+            else:
+                # Reseed updates demo credentials and clears any lockouts.
+                user.full_name = full_name
+                user.hashed_password = default_pwd_hash
+                user.role = role
+                user.team_id = teams[team_name].id
+                user.is_active = True
+                user.failed_login_attempts = 0
+                user.locked_until = None
                 db.flush()
             users.append(user)
         if generated_ephemeral and users:
@@ -183,6 +209,27 @@ class NexaTechSimulator:
                 ))
         db.flush()
 
+    def _get_or_create_commit(self, db: Session, repo_id: int, commit_sha: str, **kwargs) -> Commit:
+        existing = db.query(Commit).filter(Commit.commit_sha == commit_sha).first()
+        if existing:
+            return existing
+        obj = Commit(repo_id=repo_id, commit_sha=commit_sha, **kwargs)
+        db.add(obj)
+        db.flush()
+        return obj
+
+    def _get_or_create_pr(self, db: Session, repo_id: int, pr_number: int, **kwargs) -> PullRequest:
+        existing = db.query(PullRequest).filter(
+            PullRequest.repo_id == repo_id,
+            PullRequest.pr_number == pr_number,
+        ).first()
+        if existing:
+            return existing
+        obj = PullRequest(repo_id=repo_id, pr_number=pr_number, **kwargs)
+        db.add(obj)
+        db.flush()
+        return obj
+
     def _generate_code_artifacts(self, db: Session, services: dict):
         repos = {}
         commits = {}
@@ -198,28 +245,29 @@ class NexaTechSimulator:
         repos["payments"] = repo
 
         # Scenario A Commit & PR
-        c_pay_stable = Commit(
+        c_pay_stable = self._get_or_create_commit(
+            db,
             repo_id=repo.id,
             commit_sha="a1b2c3d4e5f6789012345678901234567890abcd",
             author_email="lead.engineer@nexatech.internal",
             message="feat: payment gateway v2.4.1 release with stable connection pool",
             lines_added=45, lines_deleted=12, files_changed_count=3,
-            created_at=self.now - timedelta(days=5)
+            created_at=self.now - timedelta(days=5),
         )
-        c_pay_faulty = Commit(
+        c_pay_faulty = self._get_or_create_commit(
+            db,
             repo_id=repo.id,
             commit_sha="e7f8a9b0c1d2e3f4567890123456789012345678",
             author_email="lead.engineer@nexatech.internal",
             message="perf: add locking table query hints for transaction deduplication (PR #412)",
             lines_added=180, lines_deleted=25, files_changed_count=8,
-            created_at=self.now - timedelta(hours=3)
+            created_at=self.now - timedelta(hours=3),
         )
-        db.add_all([c_pay_stable, c_pay_faulty])
-        db.flush()
         commits["pay_stable"] = c_pay_stable
         commits["pay_faulty"] = c_pay_faulty
 
-        pr_pay = PullRequest(
+        pr_pay = self._get_or_create_pr(
+            db,
             repo_id=repo.id,
             pr_number=412,
             title="perf: optimize checkout queries with index hints",
@@ -231,10 +279,8 @@ class NexaTechSimulator:
             lines_added=180, lines_deleted=25, files_changed_count=8,
             has_migrations=True,
             merged_at=self.now - timedelta(hours=3),
-            created_at=self.now - timedelta(hours=8)
+            created_at=self.now - timedelta(hours=8),
         )
-        db.add(pr_pay)
-        db.flush()
         prs["pay_pr"] = pr_pay
 
         # 2. auth-service repo
@@ -246,19 +292,19 @@ class NexaTechSimulator:
             db.flush()
         repos["auth"] = repo_auth
 
-        c_auth = Commit(
+        c_auth = self._get_or_create_commit(
+            db,
             repo_id=repo_auth.id,
             commit_sha="b2c3d4e5f6a1789012345678901234567890ef01",
             author_email="sec.analyst@nexatech.internal",
             message="chore(deps): update token validation dependencies",
             lines_added=15, lines_deleted=10, files_changed_count=2,
-            created_at=self.now - timedelta(days=2)
+            created_at=self.now - timedelta(days=2),
         )
-        db.add(c_auth)
-        db.flush()
         commits["auth_commit"] = c_auth
 
-        pr_auth = PullRequest(
+        pr_auth = self._get_or_create_pr(
+            db,
             repo_id=repo_auth.id,
             pr_number=198,
             title="chore: routine dependency update for auth runtime",
@@ -270,68 +316,79 @@ class NexaTechSimulator:
             lines_added=15, lines_deleted=10, files_changed_count=2,
             has_migrations=False,
             merged_at=self.now - timedelta(days=2),
-            created_at=self.now - timedelta(days=3)
+            created_at=self.now - timedelta(days=3),
         )
-        db.add(pr_auth)
-        db.flush()
         prs["auth_pr"] = pr_auth
 
         return repos, commits, prs
+
+    def _get_or_create_deployment(self, db: Session, service_id: int, version: str, **kwargs) -> Deployment:
+        existing = db.query(Deployment).filter(
+            Deployment.service_id == service_id,
+            Deployment.version == version,
+        ).first()
+        if existing:
+            return existing
+        obj = Deployment(service_id=service_id, version=version, **kwargs)
+        db.add(obj)
+        db.flush()
+        return obj
 
     def _generate_deployments(self, db: Session, services: dict, prs: dict, commits: dict) -> dict:
         deployments = {}
         pay_srv = services["payments-service"]
         
         # Scenario A: Stable deployment v2.4.1 (target for rollback)
-        d_stable = Deployment(
+        d_stable = self._get_or_create_deployment(
+            db,
             service_id=pay_srv.id,
-            commit_sha=commits["pay_stable"].commit_sha,
             version="v2.4.1",
+            commit_sha=commits["pay_stable"].commit_sha,
             environment=DeploymentEnvironment.PRODUCTION,
             status=DeploymentStatus.SUCCESS,
             deployed_by="lead.engineer@nexatech.internal",
             risk_score=0.12,
             rollback_target_version=None,
-            created_at=self.now - timedelta(days=5)
+            created_at=self.now - timedelta(days=5),
         )
         # Faulty deployment v2.4.2 causing regression
-        d_faulty = Deployment(
+        d_faulty = self._get_or_create_deployment(
+            db,
             service_id=pay_srv.id,
+            version="v2.4.2",
             pr_id=prs["pay_pr"].id,
             commit_sha=commits["pay_faulty"].commit_sha,
-            version="v2.4.2",
             environment=DeploymentEnvironment.PRODUCTION,
             status=DeploymentStatus.SUCCESS,
             deployed_by="lead.engineer@nexatech.internal",
             risk_score=0.78,
             rollback_target_version="v2.4.1",
-            created_at=self.now - timedelta(hours=2, minutes=45)
+            created_at=self.now - timedelta(hours=2, minutes=45),
         )
-        db.add_all([d_stable, d_faulty])
-        db.flush()
         deployments["pay_stable"] = d_stable
         deployments["pay_faulty"] = d_faulty
 
         # Scenario D: order-processing canary
         order_srv = services["order-processing"]
-        d_order_canary = Deployment(
+        d_order_canary = self._get_or_create_deployment(
+            db,
             service_id=order_srv.id,
-            commit_sha="c3d4e5f6a1b2789012345678901234567890bcde",
             version="v3.1.0-rc1",
+            commit_sha="c3d4e5f6a1b2789012345678901234567890bcde",
             environment=DeploymentEnvironment.CANARY,
             status=DeploymentStatus.SUCCESS,
             deployed_by="ops.viewer@nexatech.internal",
             risk_score=0.65,
             rollback_target_version="v3.0.4",
-            created_at=self.now - timedelta(hours=4)
+            created_at=self.now - timedelta(hours=4),
         )
-        db.add(d_order_canary)
-        db.flush()
         deployments["order_canary"] = d_order_canary
 
         return deployments
 
     def _generate_observability(self, db: Session, services: dict):
+        if db.query(MetricObservation).count() > 0:
+            return
         # 1. payments-service: Baseline before deploy, sharp spike after deploy (Scenario A)
         pay_srv = services["payments-service"]
         for i in range(30):
@@ -457,68 +514,77 @@ class NexaTechSimulator:
     def _generate_security(self, db: Session, services: dict):
         # Scenario B: Vulnerable dependency in auth-service
         auth_srv = services["auth-service"]
-        sf = SecurityFinding(
-            service_id=auth_srv.id,
-            cve_id="CVE-2024-21626",
-            title="Critical container breakout / privilege escalation via Leaky Vessels vulnerability",
-            description="runc process execution file-descriptor leak allowing container breakout to host filesystem. Auth service is exposed to public network.",
-            severity=FindingSeverity.CRITICAL,
-            cvss_score=8.6,
-            package_name="runc-runtime",
-            affected_version="v1.1.11",
-            fixed_version="v1.1.12",
-            attack_vector="NETWORK",
-            is_exploitable=True,
-            status=FindingStatus.OPEN,
-            created_at=self.now - timedelta(days=1)
-        )
-        db.add(sf)
+        if not db.query(SecurityFinding).filter(
+            SecurityFinding.service_id == auth_srv.id,
+            SecurityFinding.cve_id == "CVE-2024-21626",
+        ).first():
+            sf = SecurityFinding(
+                service_id=auth_srv.id,
+                cve_id="CVE-2024-21626",
+                title="Critical container breakout / privilege escalation via Leaky Vessels vulnerability",
+                description="runc process execution file-descriptor leak allowing container breakout to host filesystem. Auth service is exposed to public network.",
+                severity=FindingSeverity.CRITICAL,
+                cvss_score=8.6,
+                package_name="runc-runtime",
+                affected_version="v1.1.11",
+                fixed_version="v1.1.12",
+                attack_vector="NETWORK",
+                is_exploitable=True,
+                status=FindingStatus.OPEN,
+                created_at=self.now - timedelta(days=1)
+            )
+            db.add(sf)
 
         # Non-critical finding in payments
         pay_srv = services["payments-service"]
-        sf_pay = SecurityFinding(
-            service_id=pay_srv.id,
-            cve_id="CVE-2023-44487",
-            title="HTTP/2 Rapid Reset Denial of Service Mitigation",
-            description="Upstream proxy requires keep-alive request reset rate limiting.",
-            severity=FindingSeverity.MEDIUM,
-            cvss_score=5.3,
-            package_name="hypercorn",
-            affected_version="0.14.3",
-            fixed_version="0.15.0",
-            attack_vector="NETWORK",
-            is_exploitable=False,
-            status=FindingStatus.RESOLVED,
-            created_at=self.now - timedelta(days=14)
-        )
-        db.add(sf_pay)
+        if not db.query(SecurityFinding).filter(
+            SecurityFinding.service_id == pay_srv.id,
+            SecurityFinding.cve_id == "CVE-2023-44487",
+        ).first():
+            sf_pay = SecurityFinding(
+                service_id=pay_srv.id,
+                cve_id="CVE-2023-44487",
+                title="HTTP/2 Rapid Reset Denial of Service Mitigation",
+                description="Upstream proxy requires keep-alive request reset rate limiting.",
+                severity=FindingSeverity.MEDIUM,
+                cvss_score=5.3,
+                package_name="hypercorn",
+                affected_version="0.14.3",
+                fixed_version="0.15.0",
+                attack_vector="NETWORK",
+                is_exploitable=False,
+                status=FindingStatus.RESOLVED,
+                created_at=self.now - timedelta(days=14)
+            )
+            db.add(sf_pay)
 
         # Scenario C: Suspicious IAM activity
-        iam_event_1 = IAMEvent(
-            user_email=None,
-            service_account="svc-deploy-worker@nexatech.internal",
-            event_name="roles.setIamPolicy",
-            event_source="iam.googleapis.com",
-            source_ip="198.51.100.42",  # External untrusted IP
-            is_suspicious=True,
-            details_json=json.dumps({
-                "granted_role": "roles/resourcemanager.organizationAdmin",
-                "target_principal": "svc-deploy-worker@nexatech.internal",
-                "reason": "Anomalous role escalation outside deployment window"
-            }),
-            timestamp=self.now - timedelta(hours=2, minutes=14)
-        )
-        iam_event_2 = IAMEvent(
-            user_email="sec.analyst@nexatech.internal",
-            service_account=None,
-            event_name="iam.serviceAccounts.list",
-            event_source="iam.googleapis.com",
-            source_ip="10.240.1.15",  # Internal corporate VPN IP
-            is_suspicious=False,
-            details_json=json.dumps({"filter": "status=active"}),
-            timestamp=self.now - timedelta(hours=5)
-        )
-        db.add_all([iam_event_1, iam_event_2])
+        if db.query(IAMEvent).count() == 0:
+            iam_event_1 = IAMEvent(
+                user_email=None,
+                service_account="svc-deploy-worker@nexatech.internal",
+                event_name="roles.setIamPolicy",
+                event_source="iam.googleapis.com",
+                source_ip="198.51.100.42",  # External untrusted IP
+                is_suspicious=True,
+                details_json=json.dumps({
+                    "granted_role": "roles/resourcemanager.organizationAdmin",
+                    "target_principal": "svc-deploy-worker@nexatech.internal",
+                    "reason": "Anomalous role escalation outside deployment window"
+                }),
+                timestamp=self.now - timedelta(hours=2, minutes=14)
+            )
+            iam_event_2 = IAMEvent(
+                user_email="sec.analyst@nexatech.internal",
+                service_account=None,
+                event_name="iam.serviceAccounts.list",
+                event_source="iam.googleapis.com",
+                source_ip="10.240.1.15",  # Internal corporate VPN IP
+                is_suspicious=False,
+                details_json=json.dumps({"filter": "status=active"}),
+                timestamp=self.now - timedelta(hours=5)
+            )
+            db.add_all([iam_event_1, iam_event_2])
         db.flush()
 
     def _generate_documents(self, db: Session, services: dict):
@@ -581,6 +647,8 @@ Any programmatic service account assuming Organization Admin or Project Owner ro
         ]
 
         for title, category, service_id, content in doc_defs:
+            if db.query(Document).filter(Document.title == title).first():
+                continue
             doc = Document(
                 title=title,
                 category=category,
@@ -608,64 +676,66 @@ Any programmatic service account assuming Organization Admin or Project Owner ro
         lead_eng = users[1] if len(users) > 1 else None
         
         # Scenario A Incident: INC-4091 (Payments post-deploy outage)
-        inc_pay = Incident(
-            incident_number="INC-4091",
-            title="Payments Service experiencing elevated 5xx error rate (18.5%) post v2.4.2 deployment",
-            description="Automated synthetic checkout monitor reported sustained failure rate > 15% immediately following deployment of PR #412.",
-            service_id=pay_srv.id,
-            severity=IncidentSeverity.P0,
-            status=IncidentStatus.TRIGGERED,
-            triggered_at=self.now - timedelta(hours=2, minutes=30),
-            assigned_to_user_id=lead_eng.id if lead_eng else None
-        )
-        db.add(inc_pay)
-        db.flush()
+        if not db.query(Incident).filter(Incident.incident_number == "INC-4091").first():
+            inc_pay = Incident(
+                incident_number="INC-4091",
+                title="Payments Service experiencing elevated 5xx error rate (18.5%) post v2.4.2 deployment",
+                description="Automated synthetic checkout monitor reported sustained failure rate > 15% immediately following deployment of PR #412.",
+                service_id=pay_srv.id,
+                severity=IncidentSeverity.P0,
+                status=IncidentStatus.TRIGGERED,
+                triggered_at=self.now - timedelta(hours=2, minutes=30),
+                assigned_to_user_id=lead_eng.id if lead_eng else None
+            )
+            db.add(inc_pay)
+            db.flush()
 
-        # Timelines for INC-4091
-        t1 = IncidentTimeline(
-            incident_id=inc_pay.id,
-            timestamp=self.now - timedelta(hours=2, minutes=45),
-            title="Deployment Completed",
-            description="payments-service release v2.4.2 deployed to production by lead.engineer@nexatech.internal",
-            entry_type="SYSTEM_EVENT"
-        )
-        t2 = IncidentTimeline(
-            incident_id=inc_pay.id,
-            timestamp=self.now - timedelta(hours=2, minutes=30),
-            title="Alert Fired: P0 ErrorRateSpike",
-            description="5xx error rate crossed critical threshold (18.5% > 5.0%) on /api/v1/charge",
-            entry_type="ALERT"
-        )
-        t3 = IncidentTimeline(
-            incident_id=inc_pay.id,
-            timestamp=self.now - timedelta(hours=2, minutes=20),
-            title="Investigation Initiated",
-            description="AI Operations Agent dispatched to analyze metrics, logs, PR diffs, and runbooks",
-            entry_type="INVESTIGATION_NOTE"
-        )
-        db.add_all([t1, t2, t3])
+            # Timelines for INC-4091
+            t1 = IncidentTimeline(
+                incident_id=inc_pay.id,
+                timestamp=self.now - timedelta(hours=2, minutes=45),
+                title="Deployment Completed",
+                description="payments-service release v2.4.2 deployed to production by lead.engineer@nexatech.internal",
+                entry_type="SYSTEM_EVENT"
+            )
+            t2 = IncidentTimeline(
+                incident_id=inc_pay.id,
+                timestamp=self.now - timedelta(hours=2, minutes=30),
+                title="Alert Fired: P0 ErrorRateSpike",
+                description="5xx error rate crossed critical threshold (18.5% > 5.0%) on /api/v1/charge",
+                entry_type="ALERT"
+            )
+            t3 = IncidentTimeline(
+                incident_id=inc_pay.id,
+                timestamp=self.now - timedelta(hours=2, minutes=20),
+                title="Investigation Initiated",
+                description="AI Operations Agent dispatched to analyze metrics, logs, PR diffs, and runbooks",
+                entry_type="INVESTIGATION_NOTE"
+            )
+            db.add_all([t1, t2, t3])
 
         # Scenario D Incident: INC-3982 (Order Processing Canary Memory Leak)
         order_srv = services["order-processing"]
-        inc_order = Incident(
-            incident_number="INC-3982",
-            title="Order-Processing Canary memory saturation and connection pool latency",
-            description="Canary deployment v3.1.0-rc1 approaching OOM threshold (92% memory utilization).",
-            service_id=order_srv.id,
-            severity=IncidentSeverity.P2,
-            status=IncidentStatus.INVESTIGATING,
-            triggered_at=self.now - timedelta(hours=1),
-            assigned_to_user_id=lead_eng.id if lead_eng else None
-        )
-        db.add(inc_order)
-        db.flush()
+        if not db.query(Incident).filter(Incident.incident_number == "INC-3982").first():
+            inc_order = Incident(
+                incident_number="INC-3982",
+                title="Order-Processing Canary memory saturation and connection pool latency",
+                description="Canary deployment v3.1.0-rc1 approaching OOM threshold (92% memory utilization).",
+                service_id=order_srv.id,
+                severity=IncidentSeverity.P2,
+                status=IncidentStatus.INVESTIGATING,
+                triggered_at=self.now - timedelta(hours=1),
+                assigned_to_user_id=lead_eng.id if lead_eng else None
+            )
+            db.add(inc_order)
+            db.flush()
 
-        t_order = IncidentTimeline(
-            incident_id=inc_order.id,
-            timestamp=self.now - timedelta(hours=1),
-            title="Canary Health Alert",
-            description="Canary pod memory exceeded 85% safety boundary",
-            entry_type="ALERT"
-        )
-        db.add(t_order)
+            t_order = IncidentTimeline(
+                incident_id=inc_order.id,
+                timestamp=self.now - timedelta(hours=1),
+                title="Canary Health Alert",
+                description="Canary pod memory exceeded 85% safety boundary",
+                entry_type="ALERT"
+            )
+            db.add(t_order)
         db.flush()

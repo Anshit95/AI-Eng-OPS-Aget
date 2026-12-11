@@ -67,6 +67,8 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
 export const api = {
   // Auth
+  getDemoConfig: () => request<any>('/auth/demo-config'),
+  getUsers: () => request<any[]>('/auth/users'),
   login: (email: string, password: string) =>
     request<any>('/auth/login/json', {
       method: 'POST',

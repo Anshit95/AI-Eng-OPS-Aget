@@ -71,8 +71,10 @@ class Settings(BaseSettings):
         "http://localhost:8000",
     ]
 
-    # Simulator Settings
+    # Simulator & Demo Settings
     SIMULATOR_SEED: int = 42
+    DEMO_MODE: bool = False
+    DEMO_USER_PASSWORD: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -84,6 +86,9 @@ class Settings(BaseSettings):
 def validate_and_finalize_settings(cfg: Settings) -> Settings:
     env_mode = (cfg.ENVIRONMENT or "development").strip().lower()
     if env_mode == "production":
+        if cfg.DEMO_MODE:
+            logger.warning("DEMO_MODE=true is disallowed in production; forcing DEMO_MODE=false.")
+            cfg.DEMO_MODE = False
         if _is_weak_secret(cfg.SECRET_KEY):
             raise RuntimeError(
                 "FATAL: In ENVIRONMENT=production, SECRET_KEY must be set, >= 32 characters, "

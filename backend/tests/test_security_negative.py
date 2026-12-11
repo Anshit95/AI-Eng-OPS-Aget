@@ -634,3 +634,90 @@ def test_dashboard_overview_honest_health_score_and_outage_status():
         db.close()
 
 
+# ---------------------------------------------------------------------------
+# Phase 1: Sign-in, Settings, Idempotent Seeding, Demo Mode & Service Account
+# ---------------------------------------------------------------------------
+
+def test_phase1_settings_demo_mode_and_idempotent_reseed(tmp_path):
+    """Settings reads DEMO_USER_PASSWORD & DEMO_MODE, double-seeding is safe & clears lockouts, and service account is hidden."""
+    from datetime import datetime, timedelta, timezone
+    from backend.app.core.config import Settings, settings, validate_and_finalize_settings
+    from backend.app.core.database import SessionLocal
+    from backend.app.models.user import User
+    from backend.app.simulator.seed import seed_database
+    from backend.app.core.rate_limit import auth_rate_limiter
+
+    # 1. Settings declares DEMO_USER_PASSWORD & DEMO_MODE, and prod forces DEMO_MODE=False
+    cfg = Settings(
+        ENVIRONMENT="production",
+        SECRET_KEY="A" * 40,
+        DEMO_MODE=True,
+        DEMO_USER_PASSWORD="TempPassword123!",
+    )
+    validate_and_finalize_settings(cfg)
+    assert cfg.DEMO_MODE is False
+    assert cfg.DEMO_USER_PASSWORD == "TempPassword123!"
+
+    # 2. Double-seeding without --reset succeeds and clears lockouts
+    db = SessionLocal()
+    try:
+        eng = db.query(User).filter(User.email == "lead.engineer@nexatech.internal").first()
+        assert eng is not None
+        eng.failed_login_attempts = 5
+        eng.locked_until = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=10)
+        db.commit()
+    finally:
+        db.close()
+
+    seed_database(reset=False, seed=42)
+    seed_database(reset=False, seed=42)
+
+    db = SessionLocal()
+    try:
+        eng = db.query(User).filter(User.email == "lead.engineer@nexatech.internal").first()
+        assert eng.failed_login_attempts == 0
+        assert eng.locked_until is None
+        svc_user = db.query(User).filter(User.email == "svc-deploy-worker@nexatech.internal").first()
+        assert svc_user is None
+    finally:
+        db.close()
+
+    # 3. /auth/demo-config is disabled by default and exposes 4 accounts only when DEMO_MODE=True
+    res_off = client.get("/api/v1/auth/demo-config")
+    assert res_off.status_code == 200
+    assert res_off.json()["demo_mode"] is False
+    assert res_off.json()["accounts"] == []
+
+    orig_demo = settings.DEMO_MODE
+    orig_pw = settings.DEMO_USER_PASSWORD
+    try:
+        settings.DEMO_MODE = True
+        settings.DEMO_USER_PASSWORD = "NexaTech2026!Secure"
+        res_on = client.get("/api/v1/auth/demo-config")
+        assert res_on.status_code == 200
+        body = res_on.json()
+        assert body["demo_mode"] is True
+        assert body["password"] == "NexaTech2026!Secure"
+        assert len(body["accounts"]) == 4
+        emails = {a["email"] for a in body["accounts"]}
+        assert "svc-deploy-worker@nexatech.internal" not in emails
+    finally:
+        settings.DEMO_MODE = orig_demo
+        settings.DEMO_USER_PASSWORD = orig_pw
+
+    # 4. /auth/users excludes svc-deploy-worker
+    auth_rate_limiter.requests.clear()
+    tok = get_auth_token("ops.viewer@nexatech.internal")
+    res_users = client.get("/api/v1/auth/users", headers={"Authorization": f"Bearer {tok}"})
+    assert res_users.status_code == 200
+    listed_emails = {u["email"] for u in res_users.json()}
+    assert "svc-deploy-worker@nexatech.internal" not in listed_emails
+    assert {
+        "admin@nexatech.internal",
+        "lead.engineer@nexatech.internal",
+        "sec.analyst@nexatech.internal",
+        "ops.viewer@nexatech.internal",
+    }.issubset(listed_emails)
+
+
+

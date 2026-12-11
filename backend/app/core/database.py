@@ -1,3 +1,4 @@
+from pathlib import Path
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from backend.app.core.config import settings
@@ -5,6 +6,10 @@ from backend.app.core.config import settings
 connect_args = {}
 if settings.DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
+    if settings.DATABASE_URL.startswith("sqlite:///"):
+        raw_db_path = settings.DATABASE_URL.replace("sqlite:///", "", 1).split("?")[0]
+        if raw_db_path and raw_db_path != ":memory:":
+            Path(raw_db_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
 
 engine = create_engine(
     settings.DATABASE_URL,

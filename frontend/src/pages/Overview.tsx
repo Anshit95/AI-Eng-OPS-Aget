@@ -9,6 +9,7 @@ import { Card } from '../components/ui/Card';
 import { DataTable, DataTableColumn } from '../components/ui/DataTable';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { PageSkeleton, ErrorBanner } from '../components/ui/Skeleton';
 import { Stat } from '../components/ui/Stat';
 
 export const Overview: React.FC = () => {
@@ -49,26 +50,20 @@ export const Overview: React.FC = () => {
   }, []);
 
   if (loading && !data) {
-    return (
-      <div className="flex items-center justify-center h-64 text-sm text-ink-2">
-        <RefreshCw className="w-4 h-4 animate-spin mr-2 text-ink-3" aria-hidden="true" />
-        Loading operational summary...
-      </div>
-    );
+    return <PageSkeleton rows={3} />;
   }
 
   if (error) {
-    return (
-      <div
-        role="alert"
-        className="p-4 rounded-card bg-semantic-critical-bg border border-semantic-critical-border text-semantic-critical text-sm"
-      >
-        Error loading overview: {error}
-      </div>
-    );
+    return <ErrorBanner message={`Error loading overview: ${error}`} onRetry={fetchOverview} />;
   }
 
   if (!data) return null;
+
+  const sevRank: Record<Incident['severity'], number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
+  const sortedActiveIncidents = [...activeIncidents].sort(
+    (a, b) => (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9)
+  );
+  const urgentIncident = sortedActiveIncidents[0] || null;
 
   const serviceHealth = data.service_health ?? data.health_score;
   const telemetrySeries: Record<'15m' | '1h' | '6h' | '24h', number[]> = {
@@ -210,15 +205,75 @@ export const Overview: React.FC = () => {
             <Button
               variant="secondary"
               size="md"
+              loading={loading}
               onClick={fetchOverview}
               aria-label="Refresh operational summary"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              {!loading && <RefreshCw className="w-4 h-4" aria-hidden="true" />}
               <span className="sr-only sm:not-sr-only">Refresh</span>
             </Button>
           </>
         }
       />
+
+      {/* 0. Most Urgent Incident & Next Action */}
+      {urgentIncident ? (
+        <Card className="p-5 border-l-4 border-l-semantic-critical">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide text-semantic-critical">
+                  Most urgent incident
+                </span>
+                <Badge variant={severityVariant(urgentIncident.severity)}>
+                  {urgentIncident.severity}
+                </Badge>
+                <span className="font-mono text-xs font-semibold text-ink-1">
+                  {urgentIncident.incident_number}
+                </span>
+                <span className="font-mono text-xs text-ink-2">
+                  {urgentIncident.service_slug || urgentIncident.service_name}
+                </span>
+              </div>
+              <h2 className="text-base font-semibold text-ink-1">{urgentIncident.title}</h2>
+              <p className="text-xs text-ink-2">
+                Next action:{' '}
+                {role === 'Viewer'
+                  ? 'Review incident details and postmortem status.'
+                  : urgentIncident.severity === 'P0'
+                  ? 'Run root-cause investigation and prepare rollback approval.'
+                  : 'Inspect incident telemetry and triage recent deployments.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
+              {role !== 'Viewer' && (
+                <Link to={`/investigation?incident_id=${urgentIncident.id}`}>
+                  <Button variant="primary" size="sm">
+                    <Bot className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Investigate now</span>
+                  </Button>
+                </Link>
+              )}
+              <Link to={`/incidents/${urgentIncident.id}`}>
+                <Button variant="secondary" size="sm">View incident</Button>
+              </Link>
+              <Link to="/drishti">
+                <Button variant="ghost" size="sm">Ask Drishti</Button>
+              </Link>
+            </div>
+          </div>
+        </Card>
+      ) : (
+        <Card className="p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-ink-2">
+            <Badge variant="ok" dot>All clear</Badge>
+            <span>No active P0–P3 incidents require immediate intervention.</span>
+          </div>
+          <Link to="/incidents" className="text-xs font-medium text-accent hover:underline">
+            View history
+          </Link>
+        </Card>
+      )}
 
       {role === 'Viewer' && (
         <Card className="px-4 py-3 bg-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -256,8 +311,11 @@ export const Overview: React.FC = () => {
                     style={{ width: `${serviceHealth}%` }}
                   />
                 </div>
-                <div className="mt-2 flex justify-between text-xs text-ink-2 tabular-nums">
+                <div className="mt-2 flex flex-wrap justify-between gap-1 text-xs text-ink-2 tabular-nums">
                   <span>{data.services.healthy} healthy</span>
+                  <span className="text-semantic-warning font-medium">
+                    {data.services.degraded} degraded
+                  </span>
                   <span className="text-semantic-critical font-medium">
                     {data.services.critical} critical
                   </span>
@@ -322,7 +380,7 @@ export const Overview: React.FC = () => {
         </div>
         <DataTable
           columns={incidentColumns}
-          rows={activeIncidents}
+          rows={sortedActiveIncidents}
           rowKey={(inc) => inc.id}
           onRowClick={(inc) => navigate(`/incidents/${inc.id}`)}
           emptyState={

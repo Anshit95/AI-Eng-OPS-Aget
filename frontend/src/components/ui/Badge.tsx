@@ -15,7 +15,7 @@ const VARIANT_CLASSES: Record<BadgeVariant, string> = {
   warning: 'bg-semantic-warning-bg text-semantic-warning border-semantic-warning-border',
   ok: 'bg-semantic-ok-bg text-semantic-ok border-semantic-ok-border',
   info: 'bg-semantic-info-bg text-semantic-info border-semantic-info-border',
-  accent: 'bg-accent-tint text-accent border-[#C7D7EB]',
+  accent: 'bg-accent-tint text-accent border-accent/40',
 };
 
 const DOT_CLASSES: Record<BadgeVariant, string> = {

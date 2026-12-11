@@ -5,14 +5,20 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { DataTable, DataTableColumn } from '../components/ui/DataTable';
+import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const ModelEvaluation: React.FC = () => {
   const [info, setInfo] = useState<any | null>(null);
   const [evalRuns, setEvalRuns] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [runningSuite, setRunningSuite] = useState(false);
 
   const loadData = async () => {
+    setLoading(true);
+    setError(null);
     try {
       const [mlData, runsData] = await Promise.all([
         api.getMLInfo(),
@@ -20,8 +26,10 @@ export const ModelEvaluation: React.FC = () => {
       ]);
       setInfo(mlData);
       setEvalRuns(runsData);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setError(e.message || 'Failed to load model evaluation data');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -132,14 +140,17 @@ export const ModelEvaluation: React.FC = () => {
           <Button
             variant="primary"
             size="md"
+            loading={runningSuite}
             onClick={triggerEvaluationSuite}
-            disabled={runningSuite}
           >
-            <Play className={`w-4 h-4 ${runningSuite ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {!runningSuite && <Play className="w-4 h-4" aria-hidden="true" />}
             <span>{runningSuite ? 'Running benchmark...' : 'Run evaluation suite'}</span>
           </Button>
         }
       />
+
+      {error && <ErrorBanner message={error} onRetry={loadData} />}
+      {loading && !info ? <PageSkeleton rows={3} /> : null}
 
       {info && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

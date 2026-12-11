@@ -6,24 +6,35 @@ import { Incident } from '../types';
 import { Badge, BadgeVariant } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const IncidentDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [incident, setIncident] = useState<Incident | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadIncident = () => {
+    if (!id) return;
+    setLoading(true);
+    setError(null);
+    api
+      .getIncident(Number(id))
+      .then(setIncident)
+      .catch((e: any) => setError(e.message || 'Failed to load incident'))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
-    if (id) {
-      api
-        .getIncident(Number(id))
-        .then(setIncident)
-        .catch(console.error)
-        .finally(() => setLoading(false));
-    }
+    loadIncident();
   }, [id]);
 
   if (loading) {
-    return <div className="text-center py-16 text-ink-2 text-sm">Loading incident details...</div>;
+    return <PageSkeleton rows={4} />;
+  }
+
+  if (error) {
+    return <ErrorBanner message={error} onRetry={loadIncident} />;
   }
 
   if (!incident) {

@@ -9,11 +9,15 @@ import { Card } from '../components/ui/Card';
 import { DataTable, DataTableColumn } from '../components/ui/DataTable';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const Incidents: React.FC = () => {
   const navigate = useNavigate();
   const [incidents, setIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [severityFilter, setSeverityFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -24,11 +28,12 @@ export const Incidents: React.FC = () => {
 
   const loadIncidents = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await api.getIncidents(statusFilter || undefined, severityFilter || undefined);
       setIncidents(data);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setError(e.message || 'Failed to load incidents');
     } finally {
       setLoading(false);
     }
@@ -41,17 +46,21 @@ export const Incidents: React.FC = () => {
 
   const handleCreateIncident = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreating(true);
     try {
-      await api.createIncident({
+      const created = await api.createIncident({
         title: newTitle,
         service_id: Number(newServiceId),
         severity: newSeverity,
       });
       setShowCreateModal(false);
       setNewTitle('');
+      setSuccessMsg(`Declared ${created.incident_number || 'incident'} (${newSeverity}).`);
       loadIncidents();
     } catch (e: any) {
-      alert('Error: ' + e.message);
+      setError(e.message || 'Failed to declare incident');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -164,27 +173,42 @@ export const Incidents: React.FC = () => {
             <Button
               variant="secondary"
               size="md"
+              loading={loading}
               onClick={loadIncidents}
               aria-label="Refresh incidents list"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              {!loading && <RefreshCw className="w-4 h-4" aria-hidden="true" />}
             </Button>
           </>
         }
       />
 
-      <DataTable
-        columns={columns}
-        rows={incidents}
-        rowKey={(inc) => inc.id}
-        onRowClick={(inc) => navigate(`/incidents/${inc.id}`)}
-        emptyState={
-          <EmptyState
-            title="No matching incidents"
-            description="Adjust severity or status filters, or declare a new operational incident."
-          />
-        }
-      />
+      {error && <ErrorBanner message={error} onRetry={loadIncidents} />}
+      {successMsg && (
+        <div
+          role="status"
+          className="p-3 rounded-card bg-semantic-ok-bg border border-semantic-ok-border text-semantic-ok text-xs font-medium"
+        >
+          {successMsg}
+        </div>
+      )}
+
+      {loading && incidents.length === 0 ? (
+        <PageSkeleton rows={5} />
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={incidents}
+          rowKey={(inc) => inc.id}
+          onRowClick={(inc) => navigate(`/incidents/${inc.id}`)}
+          emptyState={
+            <EmptyState
+              title="No matching incidents"
+              description="Adjust severity or status filters, or declare a new operational incident."
+            />
+          }
+        />
+      )}
 
       {showCreateModal && (
         <div
@@ -252,8 +276,8 @@ export const Incidents: React.FC = () => {
                 <Button type="button" variant="secondary" onClick={() => setShowCreateModal(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" variant="primary">
-                  Create incident
+                <Button type="submit" variant="primary" loading={creating}>
+                  {creating ? 'Creating...' : 'Create incident'}
                 </Button>
               </div>
             </form>

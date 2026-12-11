@@ -7,21 +7,24 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const Services: React.FC = () => {
   const [services, setServices] = useState<Service[]>([]);
   const [selectedService, setSelectedService] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [tierFilter, setTierFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
 
   const loadServices = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await api.getServices(tierFilter || undefined, statusFilter || undefined);
       setServices(data);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setError(e.message || 'Failed to load services');
     } finally {
       setLoading(false);
     }
@@ -77,16 +80,21 @@ export const Services: React.FC = () => {
             <Button
               variant="secondary"
               size="md"
+              loading={loading}
               onClick={loadServices}
               aria-label="Refresh services catalog"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              {!loading && <RefreshCw className="w-4 h-4" aria-hidden="true" />}
             </Button>
           </>
         }
       />
 
-      {services.length === 0 ? (
+      {error && <ErrorBanner message={error} onRetry={loadServices} />}
+
+      {loading && services.length === 0 ? (
+        <PageSkeleton rows={3} />
+      ) : services.length === 0 ? (
         <EmptyState
           title="No matching services"
           description="Try clearing the tier or status filters."

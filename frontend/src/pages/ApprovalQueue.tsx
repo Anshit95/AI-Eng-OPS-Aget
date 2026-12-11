@@ -18,6 +18,7 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const ApprovalQueue: React.FC = () => {
   const [actions, setActions] = useState<ActionRequest[]>([]);
@@ -27,6 +28,8 @@ export const ApprovalQueue: React.FC = () => {
   const [freezeReason, setFreezeReason] = useState<string>('Emergency cluster-wide deployment freeze');
   const [dryRunPreviews, setDryRunPreviews] = useState<Record<number, any>>({});
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyActionId, setBusyActionId] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const user = getCurrentUser();
 
@@ -35,6 +38,7 @@ export const ApprovalQueue: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [actData, freezeData, auditData] = await Promise.all([
         api.getActions(),
@@ -47,8 +51,8 @@ export const ApprovalQueue: React.FC = () => {
       setAuditChainValid(
         typeof auditData.chain_valid === 'boolean' ? auditData.chain_valid : null
       );
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setError(e.message || 'Failed to load approval queue');
     } finally {
       setLoading(false);
     }
@@ -128,14 +132,18 @@ export const ApprovalQueue: React.FC = () => {
           <Button
             variant="secondary"
             size="md"
+            loading={loading}
             onClick={loadData}
             aria-label="Refresh approval queue"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {!loading && <RefreshCw className="w-4 h-4" aria-hidden="true" />}
             <span>Refresh</span>
           </Button>
         }
       />
+
+      {error && <ErrorBanner message={error} onRetry={loadData} />}
+      {loading && actions.length === 0 ? <PageSkeleton rows={3} /> : null}
 
       {toast && (
         <div

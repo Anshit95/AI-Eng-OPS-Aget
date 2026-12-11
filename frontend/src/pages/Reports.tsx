@@ -7,24 +7,34 @@ import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const Reports: React.FC = () => {
   const [investigations, setInvestigations] = useState<Investigation[]>([]);
   const [selected, setSelected] = useState<Investigation | null>(null);
   const [postmortem, setPostmortem] = useState<any | null>(null);
   const [markdownDraft, setMarkdownDraft] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadInvestigations = () => {
+    setLoading(true);
+    setError(null);
     api
       .getInvestigations()
       .then((data) => {
         setInvestigations(data);
-        if (data.length > 0) setSelected(data[0]);
+        if (data.length > 0 && !selected) setSelected(data[0]);
       })
-      .catch(console.error);
+      .catch((e: any) => setError(e.message || 'Failed to load investigations'))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadInvestigations();
   }, []);
 
   const handleGeneratePostmortem = async () => {
@@ -82,10 +92,10 @@ export const Reports: React.FC = () => {
               <Button
                 variant="primary"
                 size="md"
+                loading={generating}
                 onClick={handleGeneratePostmortem}
-                disabled={generating}
               >
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                {!generating && <Sparkles className="w-4 h-4" aria-hidden="true" />}
                 <span>{generating ? 'Generating...' : 'Generate cited markdown'}</span>
               </Button>
             )}
@@ -100,6 +110,9 @@ export const Reports: React.FC = () => {
           </>
         }
       />
+
+      {error && <ErrorBanner message={error} onRetry={loadInvestigations} />}
+      {loading && investigations.length === 0 ? <PageSkeleton rows={4} /> : null}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="p-4 space-y-2 h-fit">

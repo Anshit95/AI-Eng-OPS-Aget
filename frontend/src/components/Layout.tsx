@@ -11,14 +11,18 @@ import {
   GitCommit,
   LogOut,
   Menu,
+  Moon,
   Search,
   Server,
   Shield,
+  Sun,
   Users,
   X,
 } from 'lucide-react';
 import { api, clearAuth, getCurrentUser } from '../services/api';
 import { Badge, BadgeVariant } from './ui/Badge';
+import { CommandPalette } from './CommandPalette';
+import { useTheme } from './ThemeContext';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -77,6 +81,19 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [freezeActive, setFreezeActive] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     api
@@ -261,7 +278,27 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-shrink-0">
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Open quick search (Ctrl+K)"
+              className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-card border border-border bg-surface text-xs text-ink-2 hover:bg-subtle hover:text-ink-1 transition-colors duration-150"
+            >
+              <Search className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden md:inline">Search</span>
+              <kbd className="hidden md:inline px-1.5 py-0.5 text-xs font-mono bg-sidebar border border-border rounded">
+                Ctrl K
+              </kbd>
+            </button>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="p-1.5 rounded-card border border-border bg-surface text-ink-2 hover:bg-subtle hover:text-ink-1 transition-colors duration-150"
+            >
+              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             {freezeActive && (
               <Badge variant="critical" dot>
                 Freeze active
@@ -275,7 +312,7 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-card border border-border bg-surface text-xs font-medium text-ink-1 hover:bg-subtle hover:border-border-strong transition-colors duration-150"
             >
               <img src="/drishti-icon.svg" alt="" className="h-3.5 w-3.5 rounded-sm" aria-hidden="true" />
-              <span>Ask Drishti</span>
+              <span className="hidden sm:inline">Ask Drishti</span>
             </Link>
           </div>
         </header>
@@ -285,6 +322,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
           <div className="max-w-[1280px] mx-auto">{children}</div>
         </main>
       </div>
+
+      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} />
     </div>
   );
 };

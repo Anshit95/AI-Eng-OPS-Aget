@@ -5,6 +5,7 @@ import { Badge } from '../components/ui/Badge';
 import { Card } from '../components/ui/Card';
 import { DataTable, DataTableColumn } from '../components/ui/DataTable';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 import { Stat } from '../components/ui/Stat';
 
 export const AgentActivity: React.FC = () => {
@@ -13,8 +14,11 @@ export const AgentActivity: React.FC = () => {
   const [memory, setMemory] = useState<any | null>(null);
   const [investigations, setInvestigations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadData = () => {
+    setLoading(true);
+    setError(null);
     Promise.all([
       api.getAgentStatus(),
       api.getAgentHealth(),
@@ -27,8 +31,12 @@ export const AgentActivity: React.FC = () => {
         setMemory(mData);
         setInvestigations(invData);
       })
-      .catch(console.error)
+      .catch((e: any) => setError(e.message || 'Failed to load agent activity'))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadData();
   }, []);
 
   const spanColumns: DataTableColumn<any>[] = [
@@ -75,6 +83,9 @@ export const AgentActivity: React.FC = () => {
         title="Agent Activity & Trace Spans"
         description="Model routing, latency and cost metrics, deterministic claim verification, and episode memory."
       />
+
+      {error && <ErrorBanner message={error} onRetry={loadData} />}
+      {loading && !status ? <PageSkeleton rows={4} /> : null}
 
       {health && (
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">

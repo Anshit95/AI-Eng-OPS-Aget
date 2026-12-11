@@ -14,7 +14,9 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { DataTable, DataTableColumn } from '../components/ui/DataTable';
+import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const DeploymentRisk: React.FC = () => {
   const navigate = useNavigate();
@@ -22,6 +24,7 @@ export const DeploymentRisk: React.FC = () => {
   const [deployments, setDeployments] = useState<Deployment[]>([]);
   const [canaryData, setCanaryData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const [calcTier, setCalcTier] = useState('Tier-1');
@@ -44,6 +47,7 @@ export const DeploymentRisk: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [depData, cData] = await Promise.all([
         api.getDeployments(),
@@ -51,8 +55,8 @@ export const DeploymentRisk: React.FC = () => {
       ]);
       setDeployments(depData);
       setCanaryData(cData);
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setError(e.message || 'Failed to load deployment telemetry');
     } finally {
       setLoading(false);
     }
@@ -149,14 +153,18 @@ export const DeploymentRisk: React.FC = () => {
           <Button
             variant="secondary"
             size="md"
+            loading={loading}
             onClick={loadData}
             aria-label="Refresh deployment risk data"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {!loading && <RefreshCw className="w-4 h-4" aria-hidden="true" />}
             <span>Refresh</span>
           </Button>
         }
       />
+
+      {error && <ErrorBanner message={error} onRetry={loadData} />}
+      {loading && deployments.length === 0 ? <PageSkeleton rows={3} /> : null}
 
       {toast && (
         <div

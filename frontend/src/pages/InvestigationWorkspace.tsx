@@ -16,6 +16,7 @@ import { Badge, BadgeVariant } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const InvestigationWorkspace: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -24,6 +25,8 @@ export const InvestigationWorkspace: React.FC = () => {
   const [selectedIncidentId, setSelectedIncidentId] = useState<number>(1);
   const [investigation, setInvestigation] = useState<Investigation | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingList, setLoadingList] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [actionProposed, setActionProposed] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
@@ -31,7 +34,9 @@ export const InvestigationWorkspace: React.FC = () => {
   const [assistantReply, setAssistantReply] = useState<any | null>(null);
   const [asking, setAsking] = useState(false);
 
-  useEffect(() => {
+  const loadIncidentsList = () => {
+    setLoadingList(true);
+    setError(null);
     api
       .getIncidents()
       .then((data) => {
@@ -43,18 +48,24 @@ export const InvestigationWorkspace: React.FC = () => {
           setSelectedIncidentId(data[0].id);
         }
       })
-      .catch(console.error);
+      .catch((e: any) => setError(e.message || 'Failed to load incidents'))
+      .finally(() => setLoadingList(false));
+  };
+
+  useEffect(() => {
+    loadIncidentsList();
   }, [searchParams]);
 
   const runInvestigation = async () => {
     setLoading(true);
+    setError(null);
     setActionProposed(false);
     setFeedbackMsg(null);
     try {
       const res = await api.runInvestigation(selectedIncidentId);
       setInvestigation(res);
     } catch (e: any) {
-      alert('Investigation failed: ' + e.message);
+      setError(e.message || 'Investigation failed');
     } finally {
       setLoading(false);
     }
@@ -137,15 +148,18 @@ export const InvestigationWorkspace: React.FC = () => {
             <Button
               variant="primary"
               size="md"
+              loading={loading}
               onClick={runInvestigation}
-              disabled={loading}
             >
-              <Play className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              {!loading && <Play className="w-4 h-4" aria-hidden="true" />}
               <span>{loading ? 'Investigating...' : 'Run investigation'}</span>
             </Button>
           </>
         }
       />
+
+      {error && <ErrorBanner message={error} onRetry={loadIncidentsList} />}
+      {loadingList && incidents.length === 0 ? <PageSkeleton rows={3} /> : null}
 
       {selectedIncident && (
         <Card className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
@@ -414,7 +428,7 @@ export const InvestigationWorkspace: React.FC = () => {
             placeholder="Ask e.g. 'Why is payments-service slow?' or 'What changed recently?'"
             className="flex-1 px-3 py-2 rounded-card bg-surface border border-border text-sm text-ink-1 placeholder-ink-3 focus:outline-none focus:border-accent"
           />
-          <Button type="submit" variant="primary" size="md" disabled={asking}>
+          <Button type="submit" variant="primary" size="md" loading={asking}>
             {asking ? 'Querying...' : 'Ask Copilot'}
           </Button>
         </form>

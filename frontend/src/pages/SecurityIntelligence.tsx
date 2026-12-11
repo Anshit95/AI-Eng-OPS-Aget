@@ -14,7 +14,9 @@ import { IAMEvent, SecurityFinding } from '../types';
 import { Badge, BadgeVariant } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const SecurityIntelligence: React.FC = () => {
   const user = getCurrentUser();
@@ -22,6 +24,7 @@ export const SecurityIntelligence: React.FC = () => {
   const [iamEvents, setIamEvents] = useState<IAMEvent[]>([]);
   const [threatGraph, setThreatGraph] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
 
   const [selectedCVE, setSelectedCVE] = useState<SecurityFinding | null>(null);
@@ -33,6 +36,7 @@ export const SecurityIntelligence: React.FC = () => {
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [fData, iamData, graphData] = await Promise.all([
         api.getSecurityFindings(),
@@ -43,7 +47,7 @@ export const SecurityIntelligence: React.FC = () => {
       setIamEvents(iamData);
       setThreatGraph(graphData);
     } catch (e: any) {
-      console.error(e);
+      setError(e.message || 'Failed to load security intelligence');
     } finally {
       setLoading(false);
     }
@@ -124,14 +128,18 @@ export const SecurityIntelligence: React.FC = () => {
           <Button
             variant="secondary"
             size="md"
+            loading={loading}
             onClick={loadData}
             aria-label="Refresh security findings"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            {!loading && <RefreshCw className="w-4 h-4" aria-hidden="true" />}
             <span>Refresh</span>
           </Button>
         }
       />
+
+      {error && <ErrorBanner message={error} onRetry={loadData} />}
+      {loading && findings.length === 0 ? <PageSkeleton rows={3} /> : null}
 
       {actionMessage && (
         <div

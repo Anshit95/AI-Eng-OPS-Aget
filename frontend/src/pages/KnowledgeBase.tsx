@@ -4,16 +4,30 @@ import { api } from '../services/api';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
 
 export const KnowledgeBase: React.FC = () => {
   const [documents, setDocuments] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('payments rollback procedure');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
+  const [loadingDocs, setLoadingDocs] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadDocuments = () => {
+    setLoadingDocs(true);
+    setError(null);
+    api
+      .getDocuments()
+      .then(setDocuments)
+      .catch((e: any) => setError(e.message || 'Failed to load knowledge documents'))
+      .finally(() => setLoadingDocs(false));
+  };
 
   useEffect(() => {
-    api.getDocuments().then(setDocuments).catch(console.error);
+    loadDocuments();
     handleSearch();
   }, []);
 
@@ -21,11 +35,12 @@ export const KnowledgeBase: React.FC = () => {
     if (e) e.preventDefault();
     if (!searchQuery.trim()) return;
     setSearching(true);
+    setError(null);
     try {
       const res = await api.searchKnowledge(searchQuery, 4);
       setSearchResults(res.chunks || []);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setError(err.message || 'Knowledge search failed');
     } finally {
       setSearching(false);
     }
@@ -37,6 +52,9 @@ export const KnowledgeBase: React.FC = () => {
         title="Knowledge Base & Runbooks"
         description="Semantic retrieval across operational runbooks, postmortems, and security policies."
       />
+
+      {error && <ErrorBanner message={error} onRetry={loadDocuments} />}
+      {loadingDocs && documents.length === 0 ? <PageSkeleton rows={3} /> : null}
 
       <Card className="p-6 space-y-4">
         <h2 className="text-base font-semibold text-ink-1 flex items-center gap-2">
@@ -56,7 +74,7 @@ export const KnowledgeBase: React.FC = () => {
             placeholder="Search operational documentation, rollback steps, or CVE guidance..."
             className="flex-1 px-3 py-2 bg-surface border border-border rounded-card text-sm text-ink-1 placeholder-ink-3 focus:outline-none focus:border-accent"
           />
-          <Button type="submit" variant="primary" size="md" disabled={searching}>
+          <Button type="submit" variant="primary" size="md" loading={searching}>
             {searching ? 'Searching...' : 'Search'}
           </Button>
         </form>

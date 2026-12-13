@@ -6,6 +6,7 @@ from sqlalchemy import func
 from backend.app.core.database import get_db
 from backend.app.models.service import Service, ServiceStatus, Deployment
 from backend.app.models.incident import Incident, IncidentStatus, IncidentSeverity, IncidentTimeline
+from backend.app.models.investigation import Investigation, ActionRequest, ActionStatus
 from backend.app.models.security import SecurityFinding, FindingStatus, FindingSeverity, IAMEvent
 from backend.app.api.deps import get_current_user
 from backend.app.models.user import User
@@ -98,4 +99,43 @@ def get_dashboard_overview(
             }
             for ev in recent_events
         ]
+    }
+
+
+@router.get("/value-report")
+def get_value_report(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Calculate MTTD and MTTR strictly from stored incident & investigation timestamps."""
+    incidents = db.query(Incident).all()
+    investigations = db.query(Investigation).order_by(Investigation.created_at.asc()).all()
+    verified_actions = db.query(ActionRequest).filter(ActionRequest.status == ActionStatus.VERIFIED).count()
+
+    first_inv_by_incident = {}
+    for inv in investigations:
+        if inv.incident_id not in first_inv_by_incident:
+            first_inv_by_incident[inv.incident_id] = inv.created_at
+
+    mttd_minutes = []
+    mttr_minutes = []
+    for inc in incidents:
+        if inc.id in first_inv_by_incident and inc.triggered_at:
+            diff_min = (first_inv_by_incident[inc.id] - inc.triggered_at).total_seconds() / 60.0
+            if diff_min >= 0:
+                mttd_minutes.append(diff_min)
+        if inc.resolved_at and inc.triggered_at:
+            res_min = (inc.resolved_at - inc.triggered_at).total_seconds() / 60.0
+            if res_min >= 0:
+                mttr_minutes.append(res_min)
+
+    return {
+        "data_source": "simulator",
+        "is_simulated": True,
+        "total_incidents": len(incidents),
+        "investigated_incidents": len(first_inv_by_incident),
+        "resolved_incidents": len(mttr_minutes),
+        "verified_remediations": verified_actions,
+        "mttd_minutes": round(sum(mttd_minutes) / len(mttd_minutes), 1) if mttd_minutes else None,
+        "mttr_minutes": round(sum(mttr_minutes) / len(mttr_minutes), 1) if mttr_minutes else None,
     }

@@ -8,9 +8,11 @@ import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ErrorBanner, PageSkeleton } from '../components/ui/Skeleton';
+import { Stat } from '../components/ui/Stat';
 
 export const Reports: React.FC = () => {
   const [investigations, setInvestigations] = useState<Investigation[]>([]);
+  const [valueReport, setValueReport] = useState<any | null>(null);
   const [selected, setSelected] = useState<Investigation | null>(null);
   const [postmortem, setPostmortem] = useState<any | null>(null);
   const [markdownDraft, setMarkdownDraft] = useState<string>('');
@@ -23,10 +25,13 @@ export const Reports: React.FC = () => {
   const loadInvestigations = () => {
     setLoading(true);
     setError(null);
-    api
-      .getInvestigations()
-      .then((data) => {
+    Promise.all([
+      api.getInvestigations(),
+      api.getValueReport().catch(() => null),
+    ])
+      .then(([data, valData]) => {
         setInvestigations(data);
+        setValueReport(valData);
         if (data.length > 0 && !selected) setSelected(data[0]);
       })
       .catch((e: any) => setError(e.message || 'Failed to load investigations'))
@@ -113,6 +118,45 @@ export const Reports: React.FC = () => {
 
       {error && <ErrorBanner message={error} onRetry={loadInvestigations} />}
       {loading && investigations.length === 0 ? <PageSkeleton rows={4} /> : null}
+
+      {valueReport && (
+        <section aria-label="Operational value report" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-ink-1">
+              Operational Value Report (MTTD &amp; MTTR)
+            </h2>
+            <Badge variant="neutral">
+              {valueReport.is_simulated ? 'Calculated from simulated timestamps' : 'Live telemetry'}
+            </Badge>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Stat
+              label="Mean Time to Diagnosis (MTTD)"
+              value={
+                valueReport.mttd_minutes !== null ? `${valueReport.mttd_minutes} min` : 'No data'
+              }
+              meta={`${valueReport.investigated_incidents}/${valueReport.total_incidents} investigated`}
+            />
+            <Stat
+              label="Mean Time to Resolve (MTTR)"
+              value={
+                valueReport.mttr_minutes !== null ? `${valueReport.mttr_minutes} min` : 'No resolved'
+              }
+              meta={`${valueReport.resolved_incidents} resolved`}
+            />
+            <Stat
+              label="Verified Remediations"
+              value={valueReport.verified_remediations}
+              meta="post-action checked"
+            />
+            <Stat
+              label="Data Source"
+              value={valueReport.is_simulated ? 'Simulator' : 'Live'}
+              meta="from stored records"
+            />
+          </div>
+        </section>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card className="p-4 space-y-2 h-fit">

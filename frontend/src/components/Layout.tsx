@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
+  Bell,
   BookOpen,
   Bot,
   CheckSquare,
@@ -14,6 +15,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Plug,
   Search,
   Server,
   Shield,
@@ -69,6 +71,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: 'Admin',
     items: [
       { name: 'Model Evaluation', path: '/models', icon: Cpu, requiredFeature: 'model_evaluation' },
+      { name: 'Integrations', path: '/integrations', icon: Plug },
       { name: 'Plan & Usage', path: '/plan', icon: CreditCard },
       { name: 'Pricing', path: '/pricing', icon: CreditCard },
       { name: 'User Management', path: '/settings', icon: Users },
@@ -88,6 +91,8 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [freezeActive, setFreezeActive] = useState<boolean>(false);
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [notifOpen, setNotifOpen] = useState<boolean>(false);
+  const [notifications, setNotifications] = useState<Array<{ id: string; title: string; subtitle: string; path: string }>>([]);
   const { theme, toggleTheme } = useTheme();
   const { planState, hasFeature, refreshPlan } = usePlan();
 
@@ -133,6 +138,30 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
       .getFreezeStatus()
       .then((res) => setFreezeActive(Boolean(res.emergency_freeze_active)))
       .catch(() => {});
+
+    Promise.all([
+      api.getIncidents().catch(() => []),
+      api.getActions('PENDING_APPROVAL').catch(() => []),
+    ]).then(([incs, pendingActs]) => {
+      const active = (incs || []).filter(
+        (i: any) => i.status === 'TRIGGERED' || i.status === 'INVESTIGATING'
+      );
+      const items = [
+        ...active.map((i: any) => ({
+          id: `inc-${i.id}`,
+          title: `[${i.severity}] ${i.incident_number}`,
+          subtitle: i.title,
+          path: `/incidents/${i.id}`,
+        })),
+        ...(pendingActs || []).map((a: any) => ({
+          id: `act-${a.id}`,
+          title: `Pending approval: ${a.action_type}`,
+          subtitle: `${a.target_resource} · requested by ${a.requested_by_email}`,
+          path: '/approvals',
+        })),
+      ];
+      setNotifications(items);
+    });
   }, [location.pathname]);
 
   useEffect(() => {
@@ -308,6 +337,58 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                 Ctrl K
               </kbd>
             </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                aria-label={`Notifications (${notifications.length} active)`}
+                className="relative p-1.5 rounded-card border border-border bg-surface text-ink-2 hover:bg-subtle hover:text-ink-1 transition-colors duration-150"
+              >
+                <Bell className="w-4 h-4" />
+                {notifications.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-semantic-critical text-white dark:text-[#111318] text-xs font-mono leading-4 text-center tabular-nums">
+                    {notifications.length}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <div
+                  role="region"
+                  aria-label="In-app notifications"
+                  className="absolute right-0 mt-2 w-80 bg-surface border border-border rounded-card shadow-popover z-50 overflow-hidden"
+                >
+                  <div className="px-3.5 py-2.5 bg-sidebar border-b border-border flex items-center justify-between text-xs font-semibold text-ink-1">
+                    <span>Notifications ({notifications.length})</span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifOpen(false)}
+                      className="text-ink-3 hover:text-ink-1"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-border">
+                    {notifications.length === 0 ? (
+                      <div className="p-4 text-xs text-ink-2 text-center">
+                        No open incidents or pending approvals.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <Link
+                          key={n.id}
+                          to={n.path}
+                          onClick={() => setNotifOpen(false)}
+                          className="block px-3.5 py-2.5 hover:bg-sidebar transition-colors"
+                        >
+                          <div className="text-xs font-semibold text-ink-1 truncate">{n.title}</div>
+                          <div className="text-xs text-ink-2 truncate mt-0.5">{n.subtitle}</div>
+                        </Link>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <button
               type="button"
               onClick={toggleTheme}

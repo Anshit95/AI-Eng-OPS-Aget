@@ -11,6 +11,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { PageHeader } from '../components/ui/PageHeader';
 import { PageSkeleton, ErrorBanner } from '../components/ui/Skeleton';
 import { Stat } from '../components/ui/Stat';
+import { OnboardingTour } from '../components/OnboardingTour';
 
 export const Overview: React.FC = () => {
   const navigate = useNavigate();
@@ -216,7 +217,10 @@ export const Overview: React.FC = () => {
         }
       />
 
-      {/* 0. Most Urgent Incident & Next Action */}
+      {/* 0. First-run checklist & guided tour */}
+      <OnboardingTour />
+
+      {/* 1. Most Urgent Incident & Next Action */}
       {urgentIncident ? (
         <Card className="p-5 border-l-4 border-l-semantic-critical">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

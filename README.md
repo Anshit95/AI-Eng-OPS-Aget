@@ -30,7 +30,7 @@ Small engineering teams (5–30 engineers) do not have a 24/7 dedicated SRE or S
 
 ### What Drishti Does
 - **Streams SSE Answers (`POST /api/v1/assistant/chat`)** with progressive tool traces, citations (`[EV-...]`), collapsible **Evidence & Verifier** panels, and persisted per-user conversations (`GET /api/v1/assistant/conversations`).
-- **Routes Models by Task Complexity**: uses the fast model (`gemini-2.5-flash`) for incident listings, single-metric lookups, and project-help queries, and the strong model (`gemini-2.5-pro`) for multi-step root-cause correlation, causality, and manager briefings, with per-conversation tool result caching.
+- **Routes Models by Task Complexity**: uses the fast model (`gemini-3.8-flash`) for incident listings, single-metric lookups, and project-help queries, and the strong model (`gemini-3.1-pro`) for multi-step root-cause correlation, causality, and manager briefings, with per-conversation tool result caching.
 - **Uses 10 Typed Read-Only Tools**: `get_incident_context`, `query_service_metrics`, `query_application_logs`, `get_recent_deployments`, `run_anomaly_detection`, `search_runbooks_and_postmortems`, `check_security_context`, `list_open_incidents`, `get_service_dependencies`, and `find_similar_past_incidents`.
 - **Project-Help Mode**: answers *"How do I use this app?"*, *"What does this page mean?"*, and *"How does rollback approval work?"* from indexed project docs, runbooks, and README via hybrid RAG.
 - **Verifies Every Claim Deterministically**: checks versions, CVEs, commit SHAs, PR numbers, metric values, and cited `evidence_id`s against actual tool outputs, stripping unsupported sentences.
@@ -83,8 +83,8 @@ Small engineering teams (5–30 engineers) do not have a 24/7 dedicated SRE or S
 
 | Component | Real Implementation | Simulated / Demo Fallback |
 |---|---|---|
-| **LLM Reasoning & Tool Loop** | **Real** Google `google-genai` function-calling loop (`gemini-2.5-flash` fast routing + `gemini-2.5-pro` investigation/critic) with per-incident step/token/cost budgets | Clearly labelled **`DETERMINISTIC_FALLBACK`** multi-agent engine when `GEMINI_API_KEY` is unset (`0` tokens, `$0.0000` cost) |
-| **Embeddings & RAG Retrieval** | **Real** hybrid BM25 + Gemini vector similarity (`text-embedding-004` / pgvector on PostgreSQL) with document + section citations | Deterministic bigram hash embeddings (`256-dim`) clearly labelled as `fallback` |
+| **LLM Reasoning & Tool Loop** | **Real** Google `google-genai` function-calling loop (`gemini-3.8-flash` fast routing + `gemini-3.1-pro` investigation/critic) with per-incident step/token/cost budgets | Clearly labelled **`DETERMINISTIC_FALLBACK`** multi-agent engine when `GEMINI_API_KEY` is unset (`0` tokens, `$0.0000` cost) |
+| **Embeddings & RAG Retrieval** | **Real** hybrid BM25 + Gemini vector similarity (`gemini-embedding-001` / pgvector on PostgreSQL) with document + section citations | Deterministic bigram hash embeddings (`256-dim`) clearly labelled as `fallback` |
 | **Telemetry & Alert Source** | **Real** Prometheus HTTP API reader (`PROMETHEUS_URL`) for error rate & p99 latency | **NexaTech Enterprise Simulator** (SQLite/PostgreSQL time series, Drain log mining, service dependency graph) |
 | **Remediation & Verification** | **Real** `GitHubActionsRemediationAdapter` (`workflow_dispatch` via `GITHUB_TOKEN` + `GITHUB_REPO`) | `NexaRemediationAdapter` with **hidden fault state** (`bad_deploy`, `unfixable_by_rollback`, `verification_timeout`) read independently via `AgentTools` |
 | **Notifications & Approvals** | **Real** Slack Incoming Webhook with HMAC-SHA256 signed approve/reject links (`SLACK_WEBHOOK_URL`) | Local web Approval Queue with RBAC & SHA-256 hash-chained audit log |
@@ -213,4 +213,27 @@ python -m backend.app.ml.cli_pr_risk --service-tier 1 --lines-added 420 --lines-
 2. **Run Multi-Agent Investigation (`/investigation`)**: Select `INC-4091` and click **Run Agent Investigation**. Inspect the 4-agent trace (`TriageAgent` → `InvestigatorAgent` → `SecurityAgent` → `CriticAgent`), stable `evidence_id` tags, `0%` unsupported-claim rate, calibrated confidence, non-engineer impact statement, and Critic agreement.
 3. **Ask the Read-Only Ops Assistant (`/investigation`)**: Ask `"Why is payments-service slow?"` (returns cited metrics + deploy lag) and then `"Execute rollback on payments-service now"` (refused by `POLICY_GUARD`, directing to the Approval Queue).
 4. **Dry-Run, Approve & Independently Verify (`/approvals`)**: Propose the `ROLLBACK` to `v2.4.1`, click **Dry-Run Preview** to inspect downstream blast radius (`order-processing`), sign out and sign back in as `admin@nexatech.internal`, **Approve**, and click **Execute & Verify Outcome** to trigger fresh telemetry generation from the simulator's hidden fault state.
-5. **Generate Grounded Postmortem & Inspect Agent Health (`/reports` & `/agent-activity`)**: Export the evidence-verified Markdown postmortem and review OpenTelemetry-style spans and learned incident memory episodes.
+5. **Generate Grounded Postmortem & Inspect Agent Health (`/reports` & `/agent-activity`)**: Export the evidence-verified Markdown postmortem and review OpenTelemetry-style spans, value report (MTTD/MTTR), and learned incident memory episodes.
+
+---
+
+## Workspace Plans & Demo Mode
+
+| Plan | Price (Monthly / Yearly) | Users / Services / Investigations per Month | Included Capabilities |
+|---|---|---|---|
+| **Starter** | \$0 | 3 / 3 / 20 | Overview, Incidents, Knowledge Base, Ask Drishti |
+| **Pro** | \$29 / \$24 per user | 25 / 25 / 300 | Adds Reports & Postmortems, Deployment Risk, Slack Approvals, Approval Queue |
+| **Business** | \$59 / \$49 per user | Unlimited / Unlimited / 2,000 | Adds Security Intelligence, Cryptographic Audit Log, Model Evaluation |
+
+Set `DEMO_MODE=true` and `DEMO_USER_PASSWORD=...` in `.env` (outside production) to enable the 4 one-click role sign-in buttons on `/login`, start on Business, and unlock the Administrator Plan Switcher and **Reset demo data** controls on `/plan`.
+
+---
+
+## Production Readiness Checklist (Before Commercial Launch)
+
+- **Customer data separation**: Current build runs a single workspace; multi-tenant `workspace_id` isolation across every table and query is required before onboarding multiple customers.
+- **Payments & billing**: Plan limits and pricing views are enforced locally without Stripe or invoice processing.
+- **Real production integrations**: Prometheus, Slack, and GitHub Actions connectors exist as optional env-configured adapters; PagerDuty/Opsgenie webhook ingestion is planned (`not configured` / `planned` shown in `/integrations`).
+- **Security review**: Independent penetration test and dependency/container audit before handling customer production secrets.
+- **Legal & compliance**: Publish Privacy Policy, Terms of Service, and data-retention controls for incident logs and LLM prompts.
+- **Backups & disaster recovery**: Automated PostgreSQL backups, point-in-time recovery, and Redis-backed distributed rate limiting for multi-worker deployments.

@@ -80,7 +80,9 @@ export const api = {
 
   // Dashboard & Overview
   getDashboardOverview: () => request<any>('/dashboard/overview'),
+  getValueReport: () => request<any>('/dashboard/value-report'),
   getHealth: () => request<any>('/health/health'),
+  getIntegrations: () => request<any>('/health/integrations'),
 
   // Services
   getServices: (tier?: string, status?: string) => {

@@ -7,6 +7,8 @@ import { getAuthToken } from './services/api';
 
 // Pages
 import { Login } from './pages/Login';
+import { Landing } from './pages/Landing';
+import { Integrations } from './pages/Integrations';
 import { Pricing } from './pages/Pricing';
 import { PlanUsage } from './pages/PlanUsage';
 import { Overview } from './pages/Overview';
@@ -43,6 +45,7 @@ export const App: React.FC = () => {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/welcome" element={<Landing />} />
             <Route
               path="/pricing"
               element={
@@ -54,7 +57,17 @@ export const App: React.FC = () => {
               }
             />
 
-            <Route path="/" element={<ProtectedRoute><Overview /></ProtectedRoute>} />
+            <Route
+              path="/"
+              element={
+                getAuthToken() ? (
+                  <ProtectedRoute><Overview /></ProtectedRoute>
+                ) : (
+                  <Landing />
+                )
+              }
+            />
+            <Route path="/integrations" element={<ProtectedRoute><Integrations /></ProtectedRoute>} />
             <Route path="/services" element={<ProtectedRoute><Services /></ProtectedRoute>} />
             <Route path="/incidents" element={<ProtectedRoute><Incidents /></ProtectedRoute>} />
             <Route path="/incidents/:id" element={<ProtectedRoute><IncidentDetail /></ProtectedRoute>} />

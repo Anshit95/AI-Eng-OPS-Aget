@@ -26,6 +26,14 @@ def seed_database(reset: bool = False, seed: int = 42):
         from backend.app.rag.retriever import index_all_documents
         index_all_documents(db, force_reindex=True)
 
+        from backend.app.core.config import settings
+        from backend.app.core.plans import set_workspace_plan, get_workspace_plan
+        from backend.app.models.investigation import SystemOperationalState
+        state_row = db.query(SystemOperationalState).filter(SystemOperationalState.id == 1).first()
+        if not state_row:
+            default_plan = "business" if settings.DEMO_MODE else "starter"
+            set_workspace_plan(db, default_plan, updated_by="seed")
+
         # Verification counts
         from backend.app.models.service import Service, Deployment
         from backend.app.models.user import User, Team

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
+from backend.app.core.plans import check_user_limit
 from backend.app.core.rate_limit import auth_rate_limiter
 from backend.app.core.security import (
     verify_password,
@@ -308,7 +309,8 @@ def create_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.ADMINISTRATOR])),
 ):
-    """Administrator-only user creation enforcing minimum password policy (12+ chars)."""
+    """Administrator-only user creation enforcing minimum password policy (12+ chars) and plan user limit."""
+    check_user_limit(db)
     try:
         validate_password_policy(payload.password)
     except ValueError as e:

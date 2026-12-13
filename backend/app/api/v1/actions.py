@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.config import settings
 from backend.app.core.database import get_db
+from backend.app.core.plans import require_plan_feature
 from backend.app.models.investigation import (
     ActionRequest,
     ActionType,
@@ -67,6 +68,7 @@ def list_actions(
     status_filter: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    _plan: str = Depends(require_plan_feature("approval_queue")),
 ):
     query = db.query(ActionRequest)
     if status_filter:
@@ -99,6 +101,7 @@ def propose_action(
     payload: ActionRequestCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.ENGINEER, UserRole.SECURITY_ANALYST, UserRole.ADMINISTRATOR])),
+    _plan: str = Depends(require_plan_feature("approval_queue")),
 ):
     _ensure_not_frozen(db)
     try:
@@ -149,6 +152,7 @@ def review_action(
     payload: ActionApprovalRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.ADMINISTRATOR])),
+    _plan: str = Depends(require_plan_feature("approval_queue")),
 ):
     action = db.query(ActionRequest).filter(ActionRequest.id == action_id).first()
     if not action:
@@ -202,6 +206,7 @@ def execute_action(
     action_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.ADMINISTRATOR, UserRole.ENGINEER])),
+    _plan: str = Depends(require_plan_feature("approval_queue")),
 ):
     _ensure_not_frozen(db)
     action = db.query(ActionRequest).filter(ActionRequest.id == action_id).first()
@@ -282,6 +287,7 @@ def dry_run_action(
     action_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    _plan: str = Depends(require_plan_feature("approval_queue")),
 ):
     """Preview blast radius, reversibility, and pre-flight checks before approval."""
     action = db.query(ActionRequest).filter(ActionRequest.id == action_id).first()
@@ -298,6 +304,7 @@ def slack_signed_callback(
     action_id: int,
     payload: SlackCallbackPayload,
     db: Session = Depends(get_db),
+    _plan: str = Depends(require_plan_feature("slack")),
 ):
     """
     Handle single-use HMAC-signed approve/reject POST callbacks from Slack.
@@ -392,6 +399,7 @@ def get_cryptographic_audit_stream(
     limit: int = 50,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.ENGINEER, UserRole.SECURITY_ANALYST, UserRole.ADMINISTRATOR])),
+    _plan: str = Depends(require_plan_feature("audit_log")),
 ):
     """
     Verify and return stored SHA-256 hash-chained audit logs (restricted from Viewer role).

@@ -267,6 +267,19 @@ export const api = {
       body: JSON.stringify({ service_slug, target_version, reason })
     }),
 
+  // Workspace Plans & Usage
+  getPricing: () => request<any>('/plan/pricing'),
+  getCurrentPlan: () => request<any>('/plan/current'),
+  switchPlan: (plan: string) =>
+    request<any>('/plan/switch', {
+      method: 'POST',
+      body: JSON.stringify({ plan }),
+    }),
+  resetDemoData: () =>
+    request<any>('/plan/reset-demo', {
+      method: 'POST',
+    }),
+
   // Drishti AI Incident Copilot
   getDrishtiStatus: () => request<any>('/assistant/status'),
   getDrishtiConversations: () => request<any[]>('/assistant/conversations'),

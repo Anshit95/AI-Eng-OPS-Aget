@@ -30,6 +30,7 @@ from backend.app.api.v1.knowledge import router as knowledge_router
 from backend.app.api.v1.agent import router as agent_router
 from backend.app.api.v1.evaluation import router as evaluation_router
 from backend.app.api.v1.assistant import router as assistant_router
+from backend.app.api.v1.plan import router as plan_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("ops_agent")
@@ -172,6 +173,7 @@ def create_app() -> FastAPI:
     application.include_router(agent_router, prefix=f"{api_v1}/agent", tags=["Google ADK Agent Orchestration"])
     application.include_router(evaluation_router, prefix=f"{api_v1}/evaluation", tags=["Benchmark & Evaluation Runs"])
     application.include_router(assistant_router, prefix=f"{api_v1}/assistant", tags=["Drishti AI Incident Copilot"])
+    application.include_router(plan_router, prefix=f"{api_v1}/plan", tags=["Workspace Plans & Usage"])
 
     # Frontend serving
     frontend_dist = Path(__file__).resolve().parents[2] / "frontend" / "dist"

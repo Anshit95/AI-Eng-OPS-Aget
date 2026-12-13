@@ -50,6 +50,9 @@ def ensure_schema_columns():
             ("prev_hash", "VARCHAR(64)"),
             ("hash", "VARCHAR(64)"),
         ],
+        "system_operational_state": [
+            ("workspace_plan", "VARCHAR(32) DEFAULT 'business' NOT NULL"),
+        ],
         "services": [
             ("fault_state_json", "TEXT")
         ],

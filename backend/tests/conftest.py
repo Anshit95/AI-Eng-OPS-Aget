@@ -39,6 +39,13 @@ from backend.app.core.database import Base, engine, ensure_schema_columns  # noq
 import backend.app.models  # noqa: E402  registers all ORM models in Base.metadata
 
 from backend.app.simulator.seed import seed_database  # noqa: E402
+from backend.app.core.database import SessionLocal  # noqa: E402
+from backend.app.core.plans import set_workspace_plan  # noqa: E402
 seed_database(reset=True, seed=42)
 ensure_schema_columns()
+_db = SessionLocal()
+try:
+    set_workspace_plan(_db, "business", updated_by="conftest")
+finally:
+    _db.close()
 

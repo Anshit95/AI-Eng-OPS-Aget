@@ -6,6 +6,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from backend.app.core.database import get_db
+from backend.app.core.plans import require_plan_feature
 from backend.app.models.service import Deployment, Service, PullRequest
 from backend.app.models.investigation import ActionRequest, ActionType, ActionStatus
 from backend.app.schemas.service import DeploymentResponse, PullRequestResponse
@@ -13,7 +14,7 @@ from backend.app.api.deps import get_current_user, require_role, record_audit
 from backend.app.api.v1.actions import _ensure_not_frozen
 from backend.app.models.user import User, UserRole
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_plan_feature("deployment_risk"))])
 
 class RollbackProposalRequest(BaseModel):
     service_slug: str

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from backend.app.core.database import get_db
 from backend.app.core.config import settings
+from backend.app.core.plans import check_investigation_limit, require_plan_feature
 from backend.app.agent.orchestrator import InvestigationOrchestrator
 from backend.app.agent.router import model_router
 from backend.app.agent.assistant import answer_ops_question
@@ -73,6 +74,7 @@ def run_agent_investigation(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.ENGINEER, UserRole.SECURITY_ANALYST, UserRole.ADMINISTRATOR])),
 ):
+    check_investigation_limit(db)
     orchestrator = InvestigationOrchestrator(db, user_role=current_user.role.value)
     result = orchestrator.run_investigation(payload.incident_id)
     if "error" in result:
@@ -103,6 +105,7 @@ def create_postmortem(
     incident_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role([UserRole.ENGINEER, UserRole.SECURITY_ANALYST, UserRole.ADMINISTRATOR])),
+    _plan: str = Depends(require_plan_feature("reports")),
 ):
     """Phase 10: Generate a verified, evidence-cited Markdown postmortem."""
     res = generate_grounded_postmortem(db, incident_id)

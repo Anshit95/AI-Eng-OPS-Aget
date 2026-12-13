@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.plans import require_plan_feature
 from backend.app.models.evaluation import EvaluationRun
 from backend.app.api.deps import get_current_user, require_role
 from backend.app.models.user import User, UserRole
@@ -12,7 +13,7 @@ from backend.app.rag.evaluator import evaluate_rag_retrieval
 from backend.app.agent.orchestrator import InvestigationOrchestrator
 from backend.app.models.incident import Incident
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_plan_feature("model_evaluation"))])
 GROUND_TRUTH_PATH = Path(__file__).resolve().parent.parent.parent.parent / "eval" / "ground_truth.json"
 
 @router.get("/runs")

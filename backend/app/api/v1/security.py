@@ -5,6 +5,7 @@ from datetime import datetime
 import json
 
 from backend.app.core.database import get_db
+from backend.app.core.plans import require_plan_feature
 from backend.app.models.security import SecurityFinding, IAMEvent, FindingStatus
 from backend.app.models.service import Service, ServiceStatus
 from backend.app.schemas.security import (
@@ -14,7 +15,7 @@ from backend.app.schemas.security import (
 from backend.app.api.deps import get_current_user, require_role, record_audit
 from backend.app.models.user import User, UserRole
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_plan_feature("security_intelligence"))])
 
 @router.get("/findings", response_model=List[SecurityFindingResponse])
 def list_security_findings(

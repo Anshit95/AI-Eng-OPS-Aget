@@ -119,6 +119,7 @@ class SystemOperationalState(Base):
     frozen_by = Column(String(120), nullable=True)
     frozen_at = Column(DateTime, nullable=True)
     freeze_reason = Column(Text, nullable=True)
+    workspace_plan = Column(String(32), default="business", nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
 
 class AgentTraceSpan(Base):

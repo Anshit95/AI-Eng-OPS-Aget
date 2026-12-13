@@ -7,8 +7,10 @@ import {
   Bot,
   CheckSquare,
   Cpu,
+  CreditCard,
   FileText,
   GitCommit,
+  Lock,
   LogOut,
   Menu,
   Moon,
@@ -22,6 +24,7 @@ import {
 import { api, clearAuth, getCurrentUser } from '../services/api';
 import { Badge, BadgeVariant } from './ui/Badge';
 import { CommandPalette } from './CommandPalette';
+import { usePlan } from './PlanContext';
 import { useTheme } from './ThemeContext';
 
 interface LayoutProps {
@@ -32,6 +35,7 @@ interface NavItem {
   name: string;
   path: string;
   icon: React.ComponentType<{ className?: string }>;
+  requiredFeature?: string;
 }
 
 const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
@@ -49,22 +53,24 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { name: 'AI Investigation', path: '/investigation', icon: Search },
       { name: 'Ask Drishti', path: '/drishti', icon: Bot },
       { name: 'Knowledge Base', path: '/knowledge', icon: BookOpen },
-      { name: 'Reports', path: '/reports', icon: FileText },
+      { name: 'Reports', path: '/reports', icon: FileText, requiredFeature: 'reports' },
     ],
   },
   {
     label: 'Operate',
     items: [
-      { name: 'Approval Queue', path: '/approvals', icon: CheckSquare },
-      { name: 'Deployment Risk', path: '/deployments', icon: GitCommit },
-      { name: 'Security Intelligence', path: '/security', icon: Shield },
+      { name: 'Approval Queue', path: '/approvals', icon: CheckSquare, requiredFeature: 'approval_queue' },
+      { name: 'Deployment Risk', path: '/deployments', icon: GitCommit, requiredFeature: 'deployment_risk' },
+      { name: 'Security Intelligence', path: '/security', icon: Shield, requiredFeature: 'security_intelligence' },
       { name: 'Agent Activity', path: '/agent-activity', icon: Activity },
     ],
   },
   {
     label: 'Admin',
     items: [
-      { name: 'Model Evaluation', path: '/models', icon: Cpu },
+      { name: 'Model Evaluation', path: '/models', icon: Cpu, requiredFeature: 'model_evaluation' },
+      { name: 'Plan & Usage', path: '/plan', icon: CreditCard },
+      { name: 'Pricing', path: '/pricing', icon: CreditCard },
       { name: 'User Management', path: '/settings', icon: Users },
     ],
   },
@@ -83,6 +89,11 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
   const { theme, toggleTheme } = useTheme();
+  const { planState, hasFeature, refreshPlan } = usePlan();
+
+  useEffect(() => {
+    refreshPlan();
+  }, [location.pathname, refreshPlan]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -205,24 +216,30 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                     const isActive =
                       location.pathname === item.path ||
                       (item.path !== '/' && location.pathname.startsWith(item.path));
+                    const isLocked = Boolean(item.requiredFeature && !hasFeature(item.requiredFeature));
 
                     return (
                       <li key={item.path}>
                         <Link
                           to={item.path}
                           aria-current={isActive ? 'page' : undefined}
-                          className={`flex items-center gap-2.5 px-2.5 py-2 rounded-card text-sm transition-colors duration-150 ${
+                          className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-card text-sm transition-colors duration-150 ${
                             isActive
                               ? 'bg-accent-tint text-accent font-medium'
                               : 'text-ink-2 hover:bg-subtle hover:text-ink-1'
                           }`}
                         >
-                          <Icon
-                            className={`w-4 h-4 flex-shrink-0 ${
-                              isActive ? 'text-accent' : 'text-ink-3'
-                            }`}
-                          />
-                          <span className="truncate">{item.name}</span>
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon
+                              className={`w-4 h-4 flex-shrink-0 ${
+                                isActive ? 'text-accent' : 'text-ink-3'
+                              }`}
+                            />
+                            <span className="truncate">{item.name}</span>
+                          </span>
+                          {isLocked && (
+                            <Lock className="w-3.5 h-3.5 text-ink-3 flex-shrink-0" aria-label="Plan upgrade required" />
+                          )}
                         </Link>
                       </li>
                     );
@@ -303,6 +320,11 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
               <Badge variant="critical" dot>
                 Freeze active
               </Badge>
+            )}
+            {planState && (
+              <Link to="/plan" className="hidden xl:inline-flex">
+                <Badge variant="neutral">{planState.plan_name}</Badge>
+              </Link>
             )}
             <Badge variant={statusBadgeVariant} dot>
               Status: {systemStatus}
